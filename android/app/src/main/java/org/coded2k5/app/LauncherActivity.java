@@ -169,7 +169,7 @@ public final class LauncherActivity extends Activity {
         optCard.addView(Look.text(this, "Options", 16, Look.TEXT, true));
         SharedPreferences p = prefs();
 
-        addToggle(optCard, "30 FPS Mode (Coded Arms, vs Original 20 FPS)", p.getBoolean("fps60", true),
+        addToggle(optCard, "60 FPS Mode (adaptive speed)", p.getBoolean("fps60", true),
                 v -> p.edit().putBoolean("fps60", v).apply());
         addResolutionPicker(optCard, p);
         addToggle(optCard, "Show FPS (top-left Hold Menu)", p.getBoolean("show_fps", true),
@@ -194,7 +194,7 @@ public final class LauncherActivity extends Activity {
         ctrlCard.addView(Look.text(this, "Controls", 16, Look.TEXT, true));
         addInfoRow(ctrlCard, "Touch (FPS)", "Left stick moves; drag right half (or while holding FIRE) for 1:1 Smooth Aim; radial buttons for Jump, Zoom, Reload and W+/W-.");
         addInfoRow(ctrlCard, "Portrait Mode", "Controls automatically relocate cleanly below the 16:9 viewport when rotated vertically.");
-        addInfoRow(ctrlCard, "Hold Menu", "Hold the top-left FPS pill (~0.6s) to return here. Tap the top-right pill in Coded Arms to toggle 30 FPS / 20 FPS Original.");
+        addInfoRow(ctrlCard, "Hold Menu", "Hold the top-left FPS pill (~0.6s) to return here. Tap the top-right pill to toggle 60 FPS / Original.");
         addInfoRow(ctrlCard, "Gamepad", "Physical controllers & Android handhelds work out of the box (dual-stick Smooth Aim); touch overlay hides automatically.");
         Look.add(root, ctrlCard, 14);
 

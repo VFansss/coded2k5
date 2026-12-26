@@ -48,7 +48,7 @@ public:
     void set_target_fps(int fps) {
         if (target_fps_ != fps) {
             target_fps_ = fps;
-            measured_fps_ = (fps > 30) ? 30.0f : 20.0f;
+            measured_fps_ = (fps > 30) ? 60.0f : 20.0f;
             fps_warmup_frames_ = 15;
             flip_sample_us_ = 0;
         }
@@ -82,7 +82,7 @@ private:
     int fps_warmup_frames_ = 15;
     std::uint64_t last_flips_ = 0;
     std::uint64_t flip_sample_us_ = 0;
-    float measured_fps_ = 30.0f;
+    float measured_fps_ = 60.0f;
 };
 
 }  // namespace coded2k5

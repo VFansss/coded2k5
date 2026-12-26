@@ -179,10 +179,17 @@ void Session::set_pad(const Pad& pad) {
 }
 
 bool Session::frame(double budget_ms) {
+    bool gp = false;
     if (title_ == GameTitle::CodedArms) {
-        const bool gp = in_gameplay();
+        gp = in_gameplay();
         if (gp && !was_in_gameplay_) {
-            measured_fps_ = 30.0f;
+            measured_fps_ = 60.0f;
+            fps_warmup_frames_ = 12;
+            flip_sample_us_ = 0;
+        } else if (!gp) {
+            // Never let 30 FPS menus or slow loading screens drag measured_fps_ down
+            // so ObjMgr_Ctor, Creature_InitFields, and MotionCtl always initialize for 60 FPS.
+            measured_fps_ = 60.0f;
             fps_warmup_frames_ = 12;
             flip_sample_us_ = 0;
         }
@@ -190,7 +197,7 @@ bool Session::frame(double budget_ms) {
         apply_frame_rate(runtime_->memory(), addresses_, target_fps_, measured_fps_);
     }
     const bool alive = kernel_->frame(budget_ms);
-    if (title_ == GameTitle::CodedArms && target_fps_ > 30) {
+    if (title_ == GameTitle::CodedArms && target_fps_ > 30 && gp) {
         const std::uint64_t flips = kernel_->display().flips;
         if (fps_warmup_frames_ > 0) {
             --fps_warmup_frames_;
@@ -207,8 +214,8 @@ bool Session::frame(double budget_ms) {
             if (now_us >= flip_sample_us_ + 250'000u) {
                 const float dt_sec = static_cast<float>(now_us - flip_sample_us_) * 1e-6f;
                 const float instant = static_cast<float>(flips - last_flips_) / dt_sec;
-                if (instant >= 15.0f && instant <= 35.0f) {
-                    const float clamped = std::clamp(instant, 20.0f, 30.0f);
+                if (instant >= 15.0f && instant <= 65.0f) {
+                    const float clamped = std::clamp(instant, 20.0f, 60.0f);
                     measured_fps_ = measured_fps_ * 0.4f + clamped * 0.6f;
                 }
                 flip_sample_us_ = now_us;

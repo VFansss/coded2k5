@@ -183,11 +183,11 @@ public final class GameActivity extends SDLActivity {
         mp.setMargins(m, m, m, m);
         addContentView(menuPill, mp);
 
-        // Discreet in-game 30 FPS / 20 FPS Original toggle pill in top-right corner (Coded Arms 1 only;
+        // Discreet in-game 60 FPS / ORIG toggle pill in top-right corner (Coded Arms 1 only;
         // Contagion runs natively uncapped up to 60 FPS via UE2 DeltaTime)
         if (!isContagion) {
             Button fpsBtn = new Button(this);
-            fpsBtn.setText(fps60 ? "30 FPS" : "20 FPS");
+            fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
             fpsBtn.setTextSize(11);
             fpsBtn.setTextColor(Look.ACCENT);
             fpsBtn.setBackground(Look.surface(this, 0x99081711, Look.BORDER));
@@ -201,7 +201,7 @@ public final class GameActivity extends SDLActivity {
                 fps60 = !fps60;
                 prefs.edit().putBoolean("fps60", fps60).apply();
                 nativeSetTargetFps(fps60 ? 60 : 30);
-                fpsBtn.setText(fps60 ? "30 FPS" : "20 FPS");
+                fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
             });
             FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
