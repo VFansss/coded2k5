@@ -19,6 +19,7 @@ const defaults = {
   scale: 0,
   startFs: false,
   muted: false,
+  debugMode: new URLSearchParams(location.search).get("debug") === "1",
 };
 
 function loadSettings() {
@@ -221,10 +222,12 @@ async function startGame() {
       $("stage").requestFullscreen?.().catch(() => {});
     }
 
-    // Mount persistent IDBFS at /coded2k5/ms0 (isolated per project on github.io)
-    Module.FS.mkdirTree("/coded2k5/ms0");
-    Module.FS.mount(Module.FS.filesystems.IDBFS, {}, "/coded2k5/ms0");
+    // Mount persistent IDBFS at /coded2k5/ms0 (or /coded2k5/ms0_debug in Debug Mode)
+    const msRoot = settings.debugMode ? "/coded2k5/ms0_debug" : "/coded2k5/ms0";
+    Module.FS.mkdirTree(msRoot);
+    Module.FS.mount(Module.FS.filesystems.IDBFS, {}, msRoot);
     await new Promise((res) => Module.FS.syncfs(true, () => res()));
+    if (settings.debugMode) log("Debug mode active: using isolated save root " + msRoot);
 
     // Write BOOT.BIN and disc manifest
     Module.FS.mkdirTree("/disc/PSP_GAME/SYSDIR");
@@ -254,7 +257,7 @@ async function startGame() {
       log(`AudioWorklet fallback: ${e.message}`);
     }
 
-    const ok = Module._coded_start(1, 0, settings.jit ? 1 : 0, settings.skipIntro ? 1 : 0, settings.rate);
+    const ok = Module._coded_start(1, 0, settings.jit ? 1 : 0, settings.skipIntro ? 1 : 0, settings.rate, settings.debugMode ? 1 : 0);
     if (!ok) throw new Error("Runtime failed to start.");
     Module._coded_smooth_aim(settings.smoothAim ? 1 : 0);
     if (settings.scale > 0) Module._coded_scale(settings.scale);
@@ -576,6 +579,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("aim-sens").value = String(settings.aimSens);
   $("skip-intro").checked = settings.skipIntro;
   $("counter").checked = settings.counter;
+  $("debug-mode").checked = settings.debugMode;
   $("jit").checked = settings.jit;
   $("start-fullscreen").checked = settings.startFs;
 
@@ -595,6 +599,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("aim-sens").addEventListener("input", (e) => { settings.aimSens = Number(e.target.value); saveSettings(); });
   $("skip-intro").addEventListener("change", (e) => { settings.skipIntro = e.target.checked; saveSettings(); });
   $("counter").addEventListener("change", (e) => { settings.counter = e.target.checked; saveSettings(); });
+  $("debug-mode").addEventListener("change", (e) => { settings.debugMode = e.target.checked; saveSettings(); });
   $("jit").addEventListener("change", (e) => {
     settings.jit = e.target.checked;
     saveSettings();
@@ -628,7 +633,7 @@ document.addEventListener("DOMContentLoaded", () => {
       gameId: "coded2k5",
       relayUrl,
       labelPrefix: "coded2k5-mc-",
-      saveRoot: "/coded2k5/ms0/PSP/SAVEDATA",
+      saveRoot: (settings.debugMode ? "/coded2k5/ms0_debug" : "/coded2k5/ms0") + "/PSP/SAVEDATA",
       onSaveReceived: () => location.reload(),
     });
   }

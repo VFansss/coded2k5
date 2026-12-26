@@ -49,6 +49,7 @@ public:
     bool in_movie() const { return movie_left_ > 0; }
     bool in_gameplay() const;
     Edition edition() const { return addresses_.edition; }
+    const Addresses& addresses() const { return addresses_; }
 
     psprecomp::Runtime& runtime() { return *runtime_; }
     pspweb::Kernel& kernel() { return *kernel_; }

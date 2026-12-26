@@ -111,6 +111,8 @@ public final class LauncherActivity extends Activity {
                 v -> prefs.edit().putBoolean("smooth_aim", v).apply());
         addToggle(optCard, "Invert Y-Axis", prefs.getBoolean("invert_y", false),
                 v -> prefs.edit().putBoolean("invert_y", v).apply());
+        addToggle(optCard, "Debug Mode (Isolated Saves)", prefs.getBoolean("debug_mode", false),
+                v -> prefs.edit().putBoolean("debug_mode", v).apply());
         Look.add(root, optCard, 14);
 
         // Memory Card

@@ -42,8 +42,9 @@ struct Options {
     int frames = 0;
     int target_fps = 60;
     bool skip_intro = false;
-    bool jit = regionjit::available();
+    bool jit = true;
     bool smooth_aim = true;
+    bool debug = false;
 };
 
 bool parse_args(int argc, char** argv, Options& o) {
@@ -52,6 +53,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         if (flag == "--hidden") { o.screen.hidden = true; continue; }
         if (flag == "--software") { o.screen.software = true; continue; }
         if (flag == "--skip-intro") { o.skip_intro = true; continue; }
+        if (flag == "--debug") { o.debug = true; continue; }
         if (flag[0] != '-') { o.iso = from_utf8(argv[i]); continue; }
         if (++i >= argc) return false;
         const char* val = argv[i];
@@ -62,6 +64,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (flag == "--scale") o.screen.scale = std::atoi(val);
         else if (flag == "--jit") o.jit = std::atoi(val) != 0;
         else if (flag == "--smooth-aim") o.smooth_aim = std::atoi(val) != 0;
+        else if (flag == "--debug-mode") o.debug = std::atoi(val) != 0;
         else return false;
     }
     return true;
@@ -253,6 +256,15 @@ int main(int argc, char** argv) {
     if (opt.screen.scale != 0) settings.scale = opt.screen.scale;
     if (opt.skip_intro) settings.skip_intro = true;
     settings.smooth_aim = opt.smooth_aim;
+    if (opt.debug || (std::getenv("CODED2K5_DEBUG") && std::string(std::getenv("CODED2K5_DEBUG")) == "1")) {
+        settings.debug_mode = true;
+    }
+#ifndef __ANDROID__
+    if (settings.debug_mode) {
+        memstick = data_root / "ms0_debug";
+        std::cout << "[debug] isolated save root: " << memstick.string() << '\n';
+    }
+#endif
 
     if (!opt.iso.empty()) {
         std::string err;
@@ -324,10 +336,18 @@ int main(int argc, char** argv) {
 
         bool running = true;
         bool mouse_captured = false;
+        bool dbg_god = false;
+        bool dbg_ammo = false;
+        bool dbg_dev = false;
         int frame = 0;
         auto next_vblank = Clock::now();
         auto fps_window = next_vblank;
         int fps_frames = 0;
+
+        if (settings.debug_mode) {
+            std::string title = std::string("coded2k5 ") + coded2k5::version() + " [DEBUG — ms0_debug]";
+            SDL_SetWindowTitle(window, title.c_str());
+        }
 
         while (running && (opt.frames == 0 || frame < opt.frames)) {
             float mouse_dx = 0.0f, mouse_dy = 0.0f;
@@ -344,6 +364,19 @@ int main(int argc, char** argv) {
                     } else if (ev.key.scancode == SDL_SCANCODE_ESCAPE && mouse_captured) {
                         mouse_captured = false;
                         SDL_SetWindowRelativeMouseMode(window, false);
+                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F6) {
+                        dbg_god = !dbg_god;
+                        std::cout << "[debug] god=" << dbg_god << '\n';
+                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F7) {
+                        dbg_ammo = !dbg_ammo;
+                        std::cout << "[debug] infammo=" << dbg_ammo << '\n';
+                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F8) {
+                        dbg_dev = !dbg_dev;
+                        coded2k5::set_dev_flags(session.runtime().memory(), session.addresses(), dbg_dev, dbg_dev, dbg_dev);
+                        std::cout << "[debug] dev_flags=" << dbg_dev << " (sector/level select + all weapons)\n";
+                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F9) {
+                        const int n = coded2k5::debug_defeat_enemies(session.runtime().memory(), session.addresses());
+                        std::cout << "[debug] defeated " << n << " enemies\n";
                     }
                 } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && session.in_gameplay() && !mouse_captured) {
                     mouse_captured = true;
@@ -377,6 +410,10 @@ int main(int argc, char** argv) {
 #else
             (void)physical_used;
 #endif
+            if (settings.debug_mode) {
+                if (dbg_god) coded2k5::apply_debug_god_mode(session.runtime().memory(), session.addresses());
+                if (dbg_ammo) coded2k5::apply_debug_inf_ammo(session.runtime().memory(), session.addresses());
+            }
             session.set_pad(pad);
             if (!session.frame(14.0)) break;
             screen->present();

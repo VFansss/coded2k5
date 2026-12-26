@@ -14,6 +14,7 @@ struct Settings {
     bool smooth_aim = true;    // analog right-stick / mouse / touch-drag aim
     bool invert_y = false;
     float aim_sensitivity = 1.0f;
+    bool debug_mode = false;   // isolated ms0_debug save root + debug hotkeys
 
     void load(const std::filesystem::path& file);
     void save(const std::filesystem::path& file) const;

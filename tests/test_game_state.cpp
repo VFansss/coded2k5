@@ -67,6 +67,42 @@ int main() {
         return 1;
     }
 
+    // Debug helpers: dev flags, god mode, telemetry, defeat enemies
+    coded2k5::set_dev_flags(mem, addr, true, true, true);
+    if (mem.load8(addr.g_dev_flags) != 1u || mem.load8(addr.g_dev_flags + 1u) != 1u || mem.load8(addr.g_dev_flags + 3u) != 1u) {
+        std::cerr << "set_dev_flags failed\n";
+        return 1;
+    }
+    mem.store8(kPlayer + 0x95Du, 0u);  // alive again
+    mem.store16(kPlayer + 0x8DAu, 150u);
+    mem.store32(kPlayer + 0x188u, std::bit_cast<std::uint32_t>(42.0f));
+    coded2k5::apply_debug_god_mode(mem, addr);
+    if (std::abs(std::bit_cast<float>(mem.load32(kPlayer + 0x188u)) - 150.0f) > 1e-3f) {
+        std::cerr << "apply_debug_god_mode failed\n";
+        return 1;
+    }
+
+    // Mock ObjMgr with 1 enemy + 1 gimmick
+    constexpr std::uint32_t kMgr = 0x09130000u;
+    constexpr std::uint32_t kEnemy = 0x09140000u;
+    constexpr std::uint32_t kGimmick = 0x09150000u;
+    mem.store32(addr.g_obj_mgr, kMgr);
+    mem.store32(kMgr + 0xCCu, kEnemy);
+    mem.store32(kEnemy + 0x84u, kGimmick);
+    mem.store32(kEnemy + 0xA4u, 0x40u);  // creature
+    mem.store32(kEnemy + 0x188u, std::bit_cast<std::uint32_t>(80.0f));
+    mem.store32(kGimmick + 0xA4u, 0x200u);  // gimmick
+    const auto tel = coded2k5::read_telemetry(mem, addr);
+    if (!tel.in_control || tel.enemies_alive != 1 || tel.gimmicks != 1) {
+        std::cerr << "read_telemetry failed\n";
+        return 1;
+    }
+    if (coded2k5::debug_defeat_enemies(mem, addr) != 1 ||
+        coded2k5::read_telemetry(mem, addr).enemies_alive != 0) {
+        std::cerr << "debug_defeat_enemies failed\n";
+        return 1;
+    }
+
     std::cout << "game_state tests passed\n";
     return 0;
 }

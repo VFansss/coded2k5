@@ -45,6 +45,11 @@ Hard-won lessons and architectural decisions for **coded2k5** (*Coded Arms*, PSP
 ### 6. `WaveData.bin` KSS Wave Link Data format
 - **Finding:** `WaveData.bin` uses header magic `KSS ` with a bank table at `+0x40`. Banks 1–5 (`cnt == 2`, 1.0–1.8 MB each) are stereo Sony VAG ADPCM BGM tracks, decoded cleanly by both `src/core/kss_player.cpp` and `web/kss_music.js`.
 
+### 7. Per-frame GE `kTexFlush` optimization (`patches/0021-ge-texflush-per-frame.patch`) (**Reusable**)
+- **Finding:** Coded Arms submits up to ~423 small GE display lists per frame in menus/UI and ~150+ lists per frame in 3D levels. Resetting `tex_flushed_this_list_` at the start of every `Ge::run_list()` caused `kTexFlush` to increment `texture_epoch_` hundreds of times per frame, re-hashing every cached texture on every list.
+- **Fix:** Keep `tex_flushed_this_list_` scoped to `Ge::new_frame()` (once per display flip), while `block_transfer()` continues to bump `texture_epoch_` immediately on VRAM writes. Also enable JIT by default on x86_64 (`pspvjit`) and limit synchronous `sceIoRead` seek delay in `src/game/coded_arms.cpp` to reads `>= 4096` bytes.
+- **Result:** Headless 3D Sector 01 progression (`LV. 01/06` -> `LV. 02/06`, >1.3M tris/sec software rendered) dropped from ~15.1 ms/frame to ~13.6 ms/frame average.
+
 ## Confirmed disc facts (`ULES-00124`)
 
 - `UMD_DATA.BIN`: `ULES-00124|18AF588988526506|0001|G`

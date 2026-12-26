@@ -1,0 +1,12 @@
+diff --git a/src/host/ge.cpp b/src/host/ge.cpp
+index ac832ee..ad63785 100644
+--- a/src/host/ge.cpp
++++ b/src/host/ge.cpp
+@@ -206,7 +206,6 @@ bool Ge::run_list(std::uint32_t start, std::uint32_t stall) {
+         ~Finish() { ge.draw_queue(); }
+     } finish{*this};
+     ++stats_.lists;
+-    tex_flushed_this_list_ = false;
+     pc_ = start & 0x0FFFFFFFu;
+     stall &= 0x0FFFFFFFu;
+     call_stack_.clear();

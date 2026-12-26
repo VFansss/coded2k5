@@ -34,3 +34,8 @@
 - **Criteria:** Technically feasible, low-bandwidth, fun async multiplayer proposal for a future server phase.
 - **How:** Documented in `docs/ASYNC_MULTIPLAYER.md` (Daily Seed Runs, Ghost & Death-Echo Beacons, Weapon Loadout Sharing, Sector Leaderboards over a lightweight Cloudflare Worker + D1/KV backend).
 - **Status:** Documented.
+
+## Debug Mode (Isolated Saves) & Headless Autoplay
+- **Criteria:** Separate debug save directory so test/debug saves never mix with real player saves; headless autoplay mode capable of entering 3D levels, defeating enemies, clearing levels, and verifying progression.
+- **How:** Isolated `ms0_debug` root across Desktop (`--debug` / `CODED2K5_DEBUG=1`), Headless (`--debug 1`), Web (`?debug=1` / Extra Options checkbox -> `/coded2k5/ms0_debug`), and Android (Launcher switch -> `ms0_debug`). Headless `--autoplay 1 --debug-clear 1` navigates menus, enables Konami dev flags, aims/fires at enemies, clears levels, and advances across sectors (`src/headless/main.cpp`, `src/game/game_state.cpp`).
+- **Status:** Implemented and verified (`LV. 01/06` -> `LV. 02/06` progression verified headless).

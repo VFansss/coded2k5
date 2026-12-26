@@ -23,11 +23,39 @@ struct Addresses {
     std::uint32_t player_state_main = 0;
     std::uint32_t radar_task = 0;
     std::uint32_t zoom_factor = 0;
+    std::uint32_t g_dev_flags = 0;
+    std::uint32_t g_obj_mgr = 0;
+    std::uint32_t g_ammo_reserve = 0;
+    std::uint32_t g_ammo_param_table = 0;
+};
+
+struct PlayerTelemetry {
+    bool in_control = false;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+    float health = 0.0f;
+    int max_health = 0;
+    int enemies_alive = 0;
+    int gimmicks = 0;
+    int level_end = 0;
 };
 
 Addresses detect_edition(const psprecomp::GuestMemory& memory);
 bool player_in_control(const psprecomp::GuestMemory& memory, const Addresses& addr, std::uint32_t& player_out);
 bool apply_smooth_aim(psprecomp::GuestMemory& memory, const Addresses& addr, float dyaw, float dpitch, bool host_invert_y);
 void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int target_fps);
+
+// Debug & headless autoplay helpers (all byte-verified for EU ULES-00124 and US ULUS-10019).
+void set_dev_flags(psprecomp::GuestMemory& memory, const Addresses& addr,
+                   bool sector_select, bool level_select, bool all_weapons);
+void apply_debug_god_mode(psprecomp::GuestMemory& memory, const Addresses& addr);
+void apply_debug_inf_ammo(psprecomp::GuestMemory& memory, const Addresses& addr);
+PlayerTelemetry read_telemetry(const psprecomp::GuestMemory& memory, const Addresses& addr);
+bool aim_at_nearest_enemy(psprecomp::GuestMemory& memory, const Addresses& addr, float& out_dist);
+int debug_defeat_enemies(psprecomp::GuestMemory& memory, const Addresses& addr);
+bool debug_teleport_to_gimmick(psprecomp::GuestMemory& memory, const Addresses& addr, int index);
 
 }  // namespace coded2k5

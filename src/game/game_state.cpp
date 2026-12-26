@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <vector>
 
 namespace coded2k5 {
 namespace {
@@ -12,12 +13,26 @@ namespace {
 constexpr std::uint32_t kRamStart = 0x08800000u;
 constexpr std::uint32_t kRamEnd = 0x09FF0000u;
 
-// Player struct offsets (identical in ULES-00124 and ULUS-10019).
+// Player / GameObject struct offsets (identical in ULES-00124 and ULUS-10019).
+constexpr std::uint32_t kObjPositionOffset = 0x00u;
 constexpr std::uint32_t kPlayerStateOffset = 0x70u;
+constexpr std::uint32_t kObjNextOffset = 0x84u;
+constexpr std::uint32_t kObjFlagsOffset = 0xA4u;
+constexpr std::uint32_t kObjKilledOffset = 0xB6u;
+constexpr std::uint32_t kMgrListHeadOffset = 0xCCu;
+constexpr std::uint32_t kFlagCreature = 0x40u;
+constexpr std::uint32_t kFlagGimmick = 0x200u;
+
+constexpr std::uint32_t kHealthOffset = 0x188u;
 constexpr std::uint32_t kPlayerInputOffOffset = 0x1A2u;
+constexpr std::uint32_t kCreatureFramePosOffset = 0x1B0u;
+constexpr std::uint32_t kCreaturePrevPosOffset = 0x1C0u;
+constexpr std::uint32_t kCreaturePosOffset = 0x1E0u;
 constexpr std::uint32_t kPlayerYawOffset = 0x51Cu;
 constexpr std::uint32_t kPlayerPitchOffset = 0x524u;
+constexpr std::uint32_t kPlayerLastValidPosOffset = 0x7C0u;
 constexpr std::uint32_t kPlayerPadConfigOffset = 0x870u;
+constexpr std::uint32_t kPlayerMaxHealthOffset = 0x8DAu;
 constexpr std::uint32_t kPlayerDeadOffset = 0x95Du;
 constexpr std::uint32_t kPadConfigInvertYOffset = 0x54u;
 
@@ -25,11 +40,22 @@ constexpr std::uint32_t kGameSceneLevelEndOffset = 0xE8u;
 constexpr std::uint32_t kGameSceneInputOffOffset = 0xF5u;
 constexpr std::uint32_t kTaskActiveBit = 0x10000u;
 
+constexpr std::uint32_t kAmmoGuns = 23u;
+constexpr std::uint32_t kAmmoParamStride = 0x14u;
+
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kPitchLimit = 1.3090f;  // +/- 75 degrees
 
 bool valid_ptr(std::uint32_t ptr) {
     return ptr >= kRamStart && ptr < kRamEnd && (ptr & 3u) == 0u;
+}
+
+float load_f32(const psprecomp::GuestMemory& memory, std::uint32_t addr) {
+    return std::bit_cast<float>(memory.load32(addr));
+}
+
+void store_f32(psprecomp::GuestMemory& memory, std::uint32_t addr, float v) {
+    memory.store32(addr, std::bit_cast<std::uint32_t>(v));
 }
 
 bool match_set_frame_interval(const psprecomp::GuestMemory& memory, std::uint32_t va) {
@@ -46,6 +72,34 @@ float wrap_angle(float a) {
     return a;
 }
 
+std::vector<std::uint32_t> live_objects(const psprecomp::GuestMemory& memory, const Addresses& addr) {
+    std::vector<std::uint32_t> out;
+    if (addr.g_obj_mgr == 0u || !memory.contains(addr.g_obj_mgr, 4u)) return out;
+    const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
+    if (!valid_ptr(mgr) || !memory.contains(mgr, 0x100u)) return out;
+    std::uint32_t obj = memory.load32(mgr + kMgrListHeadOffset);
+    while (valid_ptr(obj) && out.size() < 2048u && memory.contains(obj, 0x200u)) {
+        out.push_back(obj);
+        obj = memory.load32(obj + kObjNextOffset);
+    }
+    return out;
+}
+
+bool is_player_obj(const psprecomp::GuestMemory& memory, const Addresses& addr, std::uint32_t obj) {
+    for (std::uint32_t i = 0; i < 4u; ++i) {
+        if (memory.load32(addr.g_players + i * 4u) == obj) return true;
+    }
+    return false;
+}
+
+void read_obj_pos(const psprecomp::GuestMemory& memory, std::uint32_t obj, float out[3]) {
+    const std::uint32_t base =
+        (memory.load32(obj + kObjFlagsOffset) & kFlagCreature) != 0u ? kCreaturePosOffset : kObjPositionOffset;
+    out[0] = load_f32(memory, obj + base + 0u);
+    out[1] = load_f32(memory, obj + base + 4u);
+    out[2] = load_f32(memory, obj + base + 8u);
+}
+
 }  // namespace
 
 Addresses detect_edition(const psprecomp::GuestMemory& memory) {
@@ -59,6 +113,10 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .player_state_main = 0x0889C8E8u,
             .radar_task = 0x09BEDCB4u,
             .zoom_factor = 0x08A96EF4u,
+            .g_dev_flags = 0x09E60F30u,
+            .g_obj_mgr = 0x09BE58E8u,
+            .g_ammo_reserve = 0x09BF4124u,
+            .g_ammo_param_table = 0x09BF4114u,
         };
     }
     if (match_set_frame_interval(memory, 0x08879E60u)) {
@@ -71,6 +129,10 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .player_state_main = 0x0889C750u,
             .radar_task = 0x09BE3434u,
             .zoom_factor = 0x08A8C674u,
+            .g_dev_flags = 0x09E566B0u,
+            .g_obj_mgr = 0x09BDB068u,
+            .g_ammo_reserve = 0x09BE98A4u,
+            .g_ammo_param_table = 0x09BE9894u,
         };
     }
     return {};
@@ -115,20 +177,20 @@ bool apply_smooth_aim(psprecomp::GuestMemory& memory, const Addresses& addr, flo
     }
     if (host_invert_y ^ game_invert_y) dpitch = -dpitch;
 
-    const float zoom = std::bit_cast<float>(memory.load32(addr.zoom_factor));
+    const float zoom = load_f32(memory, addr.zoom_factor);
     if (std::isfinite(zoom) && zoom > 1.0f && zoom <= 16.0f) {
         dyaw /= zoom;
         dpitch /= zoom;
     }
 
-    float yaw = std::bit_cast<float>(memory.load32(player + kPlayerYawOffset));
-    float pitch = std::bit_cast<float>(memory.load32(player + kPlayerPitchOffset));
+    float yaw = load_f32(memory, player + kPlayerYawOffset);
+    float pitch = load_f32(memory, player + kPlayerPitchOffset);
     if (!std::isfinite(yaw) || !std::isfinite(pitch) || std::abs(pitch) > 1.6f || std::abs(yaw) > 64.0f) return false;
 
     yaw = wrap_angle(yaw + dyaw);
     pitch = std::clamp(pitch + dpitch, -kPitchLimit, kPitchLimit);
-    memory.store32(player + kPlayerYawOffset, std::bit_cast<std::uint32_t>(yaw));
-    memory.store32(player + kPlayerPitchOffset, std::bit_cast<std::uint32_t>(pitch));
+    store_f32(memory, player + kPlayerYawOffset, yaw);
+    store_f32(memory, player + kPlayerPitchOffset, pitch);
     return true;
 }
 
@@ -146,8 +208,150 @@ void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int
     if (interval == 2u) {
         memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 1u);
         memory.store32(sys + 0x0Cu, 60u);
-        memory.store32(sys + 0x08u, std::bit_cast<std::uint32_t>(60.0f));
+        store_f32(memory, sys + 0x08u, 60.0f);
     }
+}
+
+void set_dev_flags(psprecomp::GuestMemory& memory, const Addresses& addr,
+                   bool sector_select, bool level_select, bool all_weapons) {
+    if (addr.g_dev_flags == 0u || !memory.contains(addr.g_dev_flags, 4u)) return;
+    memory.store8(addr.g_dev_flags + 0u, sector_select ? 1u : 0u);
+    memory.store8(addr.g_dev_flags + 1u, level_select ? 1u : 0u);
+    memory.store8(addr.g_dev_flags + 3u, all_weapons ? 1u : 0u);
+}
+
+void apply_debug_god_mode(psprecomp::GuestMemory& memory, const Addresses& addr) {
+    if (addr.edition == Edition::Unknown) return;
+    const std::uint32_t player = memory.load32(addr.g_players);
+    if (!valid_ptr(player) || !memory.contains(player, 0x960u)) return;
+    if (memory.load8(player + kPlayerDeadOffset) != 0u) return;
+    const auto max_hp = static_cast<std::int16_t>(memory.load16(player + kPlayerMaxHealthOffset));
+    if (max_hp > 0) store_f32(memory, player + kHealthOffset, static_cast<float>(max_hp));
+}
+
+void apply_debug_inf_ammo(psprecomp::GuestMemory& memory, const Addresses& addr) {
+    if (addr.g_ammo_param_table == 0u || addr.g_ammo_reserve == 0u) return;
+    const std::uint32_t table = memory.load32(addr.g_ammo_param_table);
+    if (!valid_ptr(table) || !memory.contains(table, kAmmoGuns * kAmmoParamStride)) return;
+    if (!memory.contains(addr.g_ammo_reserve, kAmmoGuns * 4u)) return;
+    for (std::uint32_t gun = 0; gun < kAmmoGuns; ++gun) {
+        const auto maximum = static_cast<std::int16_t>(memory.load16(table + gun * kAmmoParamStride + 8u));
+        const std::uint32_t slot = addr.g_ammo_reserve + gun * 4u;
+        if (maximum > 0 && static_cast<std::int32_t>(memory.load32(slot)) < maximum) {
+            memory.store32(slot, static_cast<std::uint32_t>(maximum));
+        }
+    }
+}
+
+PlayerTelemetry read_telemetry(const psprecomp::GuestMemory& memory, const Addresses& addr) {
+    PlayerTelemetry t;
+    if (addr.edition == Edition::Unknown) return t;
+    std::uint32_t player = 0u;
+    t.in_control = player_in_control(memory, addr, player);
+    if (!t.in_control) {
+        player = memory.load32(addr.g_players);
+    }
+    if (valid_ptr(player) && memory.contains(player, 0x960u)) {
+        float p[3];
+        read_obj_pos(memory, player, p);
+        t.x = p[0];
+        t.y = p[1];
+        t.z = p[2];
+        t.yaw = load_f32(memory, player + kPlayerYawOffset);
+        t.pitch = load_f32(memory, player + kPlayerPitchOffset);
+        t.health = load_f32(memory, player + kHealthOffset);
+        t.max_health = static_cast<std::int16_t>(memory.load16(player + kPlayerMaxHealthOffset));
+    }
+    const std::uint32_t scene = memory.load32(addr.g_game_scene);
+    if (valid_ptr(scene) && memory.contains(scene, 0x100u)) {
+        t.level_end = static_cast<int>(memory.load16(scene + kGameSceneLevelEndOffset));
+    }
+    for (const std::uint32_t obj : live_objects(memory, addr)) {
+        if (memory.load8(obj + kObjKilledOffset) != 0u) continue;
+        const std::uint32_t flags = memory.load32(obj + kObjFlagsOffset);
+        if ((flags & kFlagCreature) != 0u && !is_player_obj(memory, addr, obj)) {
+            if (load_f32(memory, obj + kHealthOffset) > 0.0f) ++t.enemies_alive;
+        } else if ((flags & kFlagGimmick) != 0u) {
+            ++t.gimmicks;
+        }
+    }
+    return t;
+}
+
+bool aim_at_nearest_enemy(psprecomp::GuestMemory& memory, const Addresses& addr, float& out_dist) {
+    out_dist = 0.0f;
+    std::uint32_t player = 0u;
+    if (!player_in_control(memory, addr, player)) return false;
+    float pp[3];
+    read_obj_pos(memory, player, pp);
+    float best_d2 = 1e30f;
+    float best_pos[3] = {0, 0, 0};
+    bool found = false;
+    for (const std::uint32_t obj : live_objects(memory, addr)) {
+        if (memory.load8(obj + kObjKilledOffset) != 0u) continue;
+        if ((memory.load32(obj + kObjFlagsOffset) & kFlagCreature) == 0u) continue;
+        if (is_player_obj(memory, addr, obj)) continue;
+        if (load_f32(memory, obj + kHealthOffset) <= 0.0f) continue;
+        float ep[3];
+        read_obj_pos(memory, obj, ep);
+        const float dx = ep[0] - pp[0];
+        const float dy = ep[1] - pp[1];
+        const float dz = ep[2] - pp[2];
+        const float d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            best_pos[0] = ep[0];
+            best_pos[1] = ep[1];
+            best_pos[2] = ep[2];
+            found = true;
+        }
+    }
+    if (!found) return false;
+    const float dx = best_pos[0] - pp[0];
+    const float dy = best_pos[1] - pp[1];
+    const float dz = best_pos[2] - pp[2];
+    const float horiz = std::sqrt(dx * dx + dz * dz);
+    out_dist = std::sqrt(best_d2);
+    const float yaw = wrap_angle(std::atan2(dx, dz));
+    const float pitch = std::clamp(-std::atan2(dy, std::max(horiz, 0.001f)), -kPitchLimit, kPitchLimit);
+    store_f32(memory, player + kPlayerYawOffset, yaw);
+    store_f32(memory, player + kPlayerPitchOffset, pitch);
+    return true;
+}
+
+int debug_defeat_enemies(psprecomp::GuestMemory& memory, const Addresses& addr) {
+    int defeated = 0;
+    for (const std::uint32_t obj : live_objects(memory, addr)) {
+        if (memory.load8(obj + kObjKilledOffset) != 0u) continue;
+        if ((memory.load32(obj + kObjFlagsOffset) & kFlagCreature) == 0u) continue;
+        if (is_player_obj(memory, addr, obj)) continue;
+        if (load_f32(memory, obj + kHealthOffset) > 0.0f) {
+            store_f32(memory, obj + kHealthOffset, 0.0f);
+            ++defeated;
+        }
+    }
+    return defeated;
+}
+
+bool debug_teleport_to_gimmick(psprecomp::GuestMemory& memory, const Addresses& addr, int index) {
+    std::uint32_t player = 0u;
+    if (!player_in_control(memory, addr, player)) return false;
+    int seen = 0;
+    for (const std::uint32_t obj : live_objects(memory, addr)) {
+        if (memory.load8(obj + kObjKilledOffset) != 0u) continue;
+        if ((memory.load32(obj + kObjFlagsOffset) & kFlagGimmick) == 0u) continue;
+        if (seen++ != index) continue;
+        float gp[3];
+        read_obj_pos(memory, obj, gp);
+        for (const std::uint32_t off : {kCreaturePosOffset, kCreaturePrevPosOffset,
+                                        kCreatureFramePosOffset, kPlayerLastValidPosOffset}) {
+            store_f32(memory, player + off + 0u, gp[0]);
+            store_f32(memory, player + off + 4u, gp[1]);
+            store_f32(memory, player + off + 8u, gp[2]);
+        }
+        return true;
+    }
+    return false;
 }
 
 }  // namespace coded2k5

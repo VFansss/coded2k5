@@ -39,8 +39,10 @@ public final class GameActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        boolean debugMode = getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE)
+                .getBoolean("debug_mode", false);
         File disc = new File(getFilesDir(), "disc");
-        File ms = new File(getFilesDir(), "ms0");
+        File ms = new File(getFilesDir(), debugMode ? "ms0_debug" : "ms0");
         //noinspection ResultOfMethodCallIgnored
         ms.mkdirs();
         super.onCreate(savedInstanceState);

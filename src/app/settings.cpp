@@ -24,6 +24,7 @@ void Settings::load(const std::filesystem::path& file) {
         else if (key == "smooth_aim") smooth_aim = !(val == "0" || val == "false");
         else if (key == "invert_y") invert_y = (val == "1" || val == "true");
         else if (key == "aim_sensitivity") aim_sensitivity = std::clamp(std::strtof(val.c_str(), nullptr), 0.2f, 4.0f);
+        else if (key == "debug_mode") debug_mode = (val == "1" || val == "true");
     }
 }
 
@@ -38,7 +39,8 @@ void Settings::save(const std::filesystem::path& file) const {
         << "skip_intro=" << (skip_intro ? 1 : 0) << '\n'
         << "smooth_aim=" << (smooth_aim ? 1 : 0) << '\n'
         << "invert_y=" << (invert_y ? 1 : 0) << '\n'
-        << "aim_sensitivity=" << aim_sensitivity << '\n';
+        << "aim_sensitivity=" << aim_sensitivity << '\n'
+        << "debug_mode=" << (debug_mode ? 1 : 0) << '\n';
 }
 
 }  // namespace coded2k5

@@ -1,4 +1,6 @@
-// Runs Coded Arms without a window: interpreter/JIT + software renderer, dumping PPM frames.
+// Runs Coded Arms without a window: interpreter/JIT + software renderer, dumping PPM frames,
+// with optional --debug (isolated ms0_debug saves) and --autoplay (headless level runner).
+#include "game_state.hpp"
 #include "session.hpp"
 #include "version.hpp"
 
@@ -27,6 +29,16 @@ namespace {
 constexpr std::uint32_t kWidth = 480;
 constexpr std::uint32_t kHeight = 272;
 
+// PSP button masks
+constexpr std::uint32_t kBtnStart = 0x0008u;
+constexpr std::uint32_t kBtnUp = 0x0010u;
+constexpr std::uint32_t kBtnRight = 0x0020u;
+constexpr std::uint32_t kBtnDown = 0x0040u;
+constexpr std::uint32_t kBtnLeft = 0x0080u;
+constexpr std::uint32_t kBtnR = 0x0200u;
+constexpr std::uint32_t kBtnTriangle = 0x1000u;
+constexpr std::uint32_t kBtnCross = 0x4000u;
+
 using Clock = std::chrono::steady_clock;
 
 struct Press {
@@ -45,7 +57,14 @@ struct Options {
     double budget_ms = 50;
     bool skip_intro = false;
     bool simulated_clock = false;
-    bool jit = regionjit::available();
+    bool jit = true;
+    bool debug = false;
+    bool dev_flags = false;
+    bool autoplay = false;
+    bool debug_clear = false;
+    int target_sector = 0;
+    int target_stage = 0;
+    int target_level = 0;
     std::vector<Press> presses;
 };
 
@@ -77,6 +96,13 @@ bool parse(int argc, char** argv, Options& o) {
         else if (flag == "--skip-intro") o.skip_intro = value != "0";
         else if (flag == "--simulated-clock") o.simulated_clock = value != "0";
         else if (flag == "--jit") o.jit = value != "0";
+        else if (flag == "--debug") o.debug = value != "0";
+        else if (flag == "--dev-flags") o.dev_flags = value != "0";
+        else if (flag == "--autoplay") o.autoplay = value != "0";
+        else if (flag == "--debug-clear") o.debug_clear = value != "0";
+        else if (flag == "--sector") o.target_sector = std::stoi(value);
+        else if (flag == "--stage") o.target_stage = std::stoi(value);
+        else if (flag == "--level") o.target_level = std::stoi(value);
         else if (flag == "--press") {
             Press p;
             if (!parse_press(value, p)) return false;
@@ -105,10 +131,151 @@ struct NullMovieDecoder final : pspweb::MovieDecoder {
     void close() override {}
 };
 
+// Simple deterministic headless autoplay driver:
+// - Navigates boot -> Title -> New Game / Name Entry -> Terminal -> Sector/Stage/Level
+// - Once in 3D gameplay, aims at the nearest enemy, fires, advances, and (with --debug-clear)
+//   clears enemies + cycles gimmicks/portals to verify level completion & progression.
+struct Autoplay {
+    int gameplay_frames = 0;
+    int levels_entered = 0;
+    int levels_cleared = 0;
+    int gimmick_cursor = 0;
+    bool was_in_control = false;
+    bool dev_applied = false;
+    std::vector<Press> script;
+
+    void init(const Options& o) {
+        // Boot -> skip opening.pmf -> Press Start -> New Game -> skip entry.pmf
+        script.push_back({450, 465, kBtnStart});   // skip opening.pmf
+        script.push_back({620, 635, kBtnStart});   // Press Start on Title
+        script.push_back({750, 765, kBtnCross});   // New Game
+        script.push_back({900, 915, kBtnCross});   // Single Player / confirm
+        script.push_back({1150, 1165, kBtnStart}); // skip entry.pmf
+        // Name entry: type '0', move cursor to ENTER (UP wraps to bottom row, LEFT wraps to ENTER), confirm
+        script.push_back({1350, 1360, kBtnCross}); // '0'
+        script.push_back({1390, 1398, kBtnDown});  // row A
+        script.push_back({1410, 1418, kBtnDown});  // row O
+        script.push_back({1430, 1438, kBtnDown});  // row a
+        script.push_back({1450, 1458, kBtnDown});  // row o
+        script.push_back({1470, 1478, kBtnDown});  // bottom row (<--)
+        script.push_back({1490, 1498, kBtnRight}); // -->
+        script.push_back({1510, 1518, kBtnRight}); // SPACE
+        script.push_back({1530, 1538, kBtnRight}); // DELETE
+        script.push_back({1550, 1558, kBtnRight}); // ENTER
+        script.push_back({1580, 1592, kBtnCross}); // press ENTER
+        script.push_back({1630, 1640, kBtnLeft});  // move dialog cursor from NO to YES
+        script.push_back({1660, 1672, kBtnCross}); // confirm YES -> Terminal
+        // Terminal -> Start Battle
+        int f = 1950;
+        script.push_back({f, f + 12, kBtnCross});  // Start Battle
+        f += 140;
+        for (int i = 0; i < o.target_sector; ++i) {
+            script.push_back({f, f + 10, kBtnR});
+            f += 60;
+        }
+        for (int i = 0; i < o.target_stage; ++i) {
+            script.push_back({f, f + 10, kBtnRight});
+            f += 35;
+        }
+        for (int i = 0; i < o.target_level; ++i) {
+            script.push_back({f, f + 10, kBtnUp});
+            f += 35;
+        }
+        script.push_back({f, f + 14, kBtnCross});  // Jack In / Enter level
+        f += 120;
+        script.push_back({f, f + 14, kBtnCross});  // confirm if prompted
+        // Dismiss tutorial popups if in Training (sector 0)
+        for (int i = 0; i < 6; ++i) {
+            f += 90;
+            script.push_back({f, f + 12, kBtnCross});
+        }
+        // Back out of key config if tutorial opened it
+        f += 90;
+        script.push_back({f, f + 12, kBtnTriangle});
+        f += 90;
+        script.push_back({f, f + 12, kBtnTriangle});
+        f += 90;
+        script.push_back({f, f + 12, kBtnCross});
+    }
+
+    void tick(const Options& o, int frame, coded2k5::Session& session, coded2k5::Pad& pad) {
+        auto& mem = session.runtime().memory();
+        const auto& addr = session.addresses();
+        if ((o.dev_flags || o.target_sector > 0 || o.target_stage > 0 || o.target_level > 0) &&
+            !dev_applied && frame >= 1650) {
+            coded2k5::set_dev_flags(mem, addr, true, true, true);
+            dev_applied = true;
+            std::cout << "[autoplay] Konami dev_flags enabled (sector/level select + all weapons)\n";
+        }
+        for (const auto& p : script) {
+            if (frame >= p.start && frame < p.end) pad.buttons |= p.buttons;
+        }
+
+        const auto tel = coded2k5::read_telemetry(mem, addr);
+        if (tel.in_control) {
+            if (!was_in_control) {
+                ++levels_entered;
+                gameplay_frames = 0;
+                gimmick_cursor = 0;
+                std::cout << "[autoplay] entered 3D level #" << levels_entered
+                          << " at frame " << frame << " pos=(" << tel.x << "," << tel.y << "," << tel.z
+                          << ") enemies=" << tel.enemies_alive << " gimmicks=" << tel.gimmicks << std::endl;
+            }
+            was_in_control = true;
+            ++gameplay_frames;
+
+            if (o.debug) {
+                coded2k5::apply_debug_god_mode(mem, addr);
+                coded2k5::apply_debug_inf_ammo(mem, addr);
+            }
+
+            float dist = 0.0f;
+            if (coded2k5::aim_at_nearest_enemy(mem, addr, dist)) {
+                pad.buttons |= kBtnR;  // Fire weapon
+                pad.y = (dist > 60.0f) ? 32u : 128u;  // Move forward toward enemy
+            } else {
+                pad.y = 40u;  // Advance forward
+            }
+
+            if (o.debug_clear && gameplay_frames > 60 && gameplay_frames % 40 == 0) {
+                const int defeated = coded2k5::debug_defeat_enemies(mem, addr);
+                if (defeated > 0) {
+                    std::cout << "[autoplay] debug-clear defeated " << defeated << " enemies\n";
+                } else if (tel.gimmicks > 0) {
+                    const int idx = gimmick_cursor++ % tel.gimmicks;
+                    if (coded2k5::debug_teleport_to_gimmick(mem, addr, idx)) {
+                        std::cout << "[autoplay] teleported to gimmick " << idx << "/" << tel.gimmicks << std::endl;
+                    }
+                }
+            }
+        } else {
+            if (was_in_control && tel.level_end != 0) {
+                ++levels_cleared;
+                std::cout << "[autoplay] LEVEL CLEARED #" << levels_cleared
+                          << " (level_end=" << tel.level_end << ") at frame " << frame << std::endl;
+            }
+            was_in_control = false;
+            // Confirm gate / next-level / result / cutscene prompts (YES is LEFT + CROSS)
+            if (levels_entered > 0) {
+                const int phase = frame % 90;
+                if (phase >= 10 && phase < 18) pad.buttons |= kBtnLeft;
+                else if (phase >= 28 && phase < 36) pad.buttons |= kBtnCross;
+                else if (phase >= 60 && phase < 68) pad.buttons |= kBtnStart;
+            }
+        }
+    }
+};
+
 int run(const Options& o) {
+    std::filesystem::path memstick = o.memstick;
+    if (o.debug) {
+        memstick = o.memstick.parent_path() / (o.memstick.filename().string() + "_debug");
+        std::cout << "[debug] isolated save root: " << memstick.string() << std::endl;
+    }
+
     coded2k5::Session session({
         .disc = o.disc,
-        .memstick = o.memstick,
+        .memstick = memstick,
         .manifest = {},
         .jit = o.jit,
         .jit_in_background = false,
@@ -141,6 +308,9 @@ int run(const Options& o) {
         }
     });
 
+    Autoplay bot;
+    if (o.autoplay) bot.init(o);
+
     const auto began = Clock::now();
     auto window = began;
     double worst = 0;
@@ -151,6 +321,10 @@ int run(const Options& o) {
         for (const auto& p : o.presses) {
             if (frame >= p.start && frame < p.end) pad.buttons |= p.buttons;
         }
+        if (o.autoplay) bot.tick(o, frame, session, pad);
+        else if (o.dev_flags && frame == 600) {
+            coded2k5::set_dev_flags(rt.memory(), session.addresses(), true, true, true);
+        }
         session.set_pad(pad);
         const auto frame_began = Clock::now();
         alive = session.frame(o.budget_ms);
@@ -158,10 +332,16 @@ int run(const Options& o) {
         ++frame;
         if (frame % 60 == 0) {
             const auto& ge = kernel.ge().stats();
+            const auto tel = coded2k5::read_telemetry(rt.memory(), session.addresses());
             std::cout << "[frame " << frame << "] ms/frame=" << ms_since(window) / 60 << " worst=" << worst
                       << " lists=" << ge.lists << " tris=" << ge.triangles << " sprites=" << ge.sprites
-                      << " fb=" << psprecomp::hex32(kernel.display().framebuffer)
-                      << " flips=" << kernel.display().flips << " sound=" << std::exchange(loudest, 0) << std::endl;
+                      << " flips=" << kernel.display().flips << " sound=" << std::exchange(loudest, 0);
+            if (tel.in_control || tel.enemies_alive > 0) {
+                std::cout << " [3D in_ctrl=" << tel.in_control << " hp=" << tel.health
+                          << " enemies=" << tel.enemies_alive << " gimmicks=" << tel.gimmicks
+                          << " end=" << tel.level_end << "]";
+            }
+            std::cout << std::endl;
             kernel.ge().reset_stats();
             window = Clock::now();
             worst = 0;
@@ -173,6 +353,10 @@ int run(const Options& o) {
     finished = true;
     std::cout << "[end] " << frame << " frames in " << ms_since(began) << " ms"
               << (alive ? "" : ", guest stopped: " + kernel.halt_reason()) << std::endl;
+    if (o.autoplay) {
+        std::cout << "[autoplay] summary: levels_entered=" << bot.levels_entered
+                  << " levels_cleared=" << bot.levels_cleared << std::endl;
+    }
     kernel.dump_threads();
     return alive ? 0 : 1;
 }
@@ -185,7 +369,9 @@ int main(int argc, char** argv) {
     try {
         if (!parse(argc, argv, options)) {
             std::cerr << "usage: --disc <folder> --ms <folder> [--frames n] [--seconds n] [--dump prefix]"
-                         " [--dump-every n] [--press frame:hex:length] [--budget ms] [--skip-intro 0|1] [--simulated-clock 0|1] [--jit 0|1]\n";
+                         " [--dump-every n] [--press frame:hex:length] [--budget ms] [--skip-intro 0|1]"
+                         " [--simulated-clock 0|1] [--jit 0|1] [--debug 0|1] [--dev-flags 0|1]"
+                         " [--autoplay 0|1] [--debug-clear 0|1] [--sector n] [--stage n] [--level n]\n";
             return 2;
         }
         return run(options);

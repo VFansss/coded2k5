@@ -12,8 +12,13 @@ namespace coded2k5 {
 namespace {
 
 namespace fs = std::filesystem;
-constexpr const char* kDiscId = "ULES-00124";
+constexpr const char* kDiscIdEu = "ULES-00124";
+constexpr const char* kDiscIdUs = "ULUS-10019";
 constexpr std::streamoff kSector = 2048;
+
+bool is_supported_disc(const std::string& id) {
+    return id == kDiscIdEu || id == kDiscIdUs;
+}
 
 }  // namespace
 
@@ -31,7 +36,7 @@ std::string disc_id(const fs::path& iso) {
 bool has_game(const fs::path& folder) {
     std::error_code ignored;
     return fs::is_regular_file(folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN", ignored) &&
-           fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "GLOBAL.PSP", ignored);
+           fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "MAIN.ARC", ignored);
 }
 
 bool import_iso(const fs::path& iso, const fs::path& folder, std::string& error) {
@@ -40,8 +45,8 @@ bool import_iso(const fs::path& iso, const fs::path& folder, std::string& error)
         error = "This file is not the image of a PSP disc.";
         return false;
     }
-    if (id != kDiscId) {
-        error = "This is the disc " + id + ". CODED2K5 needs Coded Arms, USA edition (ULES-00124).";
+    if (!is_supported_disc(id)) {
+        error = "This is the disc " + id + ". coded2k5 needs Coded Arms (ULES-00124 Europe or ULUS-10019 USA).";
         return false;
     }
     std::error_code ignored;
@@ -58,7 +63,7 @@ fs::path find_iso(const fs::path& folder) {
     for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
         std::string extension = it->path().extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (extension == ".iso" && disc_id(it->path()) == kDiscId) return it->path();
+        if (extension == ".iso" && is_supported_disc(disc_id(it->path()))) return it->path();
     }
     return {};
 }

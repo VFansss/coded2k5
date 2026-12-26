@@ -136,12 +136,12 @@ void tick() {
 
 extern "C" {
 
-EMSCRIPTEN_KEEPALIVE int coded_start(int webgl, int threaded, int jit, int skip_intro, int target_fps) {
+EMSCRIPTEN_KEEPALIVE int coded_start(int webgl, int threaded, int jit, int skip_intro, int target_fps, int debug_saves) {
     g.target_fps = target_fps <= 30 ? 30 : 60;
     try {
         g.session = std::make_unique<coded2k5::Session>(coded2k5::Session::Config{
             .disc = "/disc",
-            .memstick = "/coded2k5/ms0",
+            .memstick = debug_saves != 0 ? "/coded2k5/ms0_debug" : "/coded2k5/ms0",
             .manifest = "/disc.manifest",
             .jit = jit != 0,
             .jit_in_background = true,

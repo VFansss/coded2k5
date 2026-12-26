@@ -115,8 +115,9 @@ void install_clock(Runtime& rt) {
 // (PSPRecomp-Research LEARNINGS.md: instant async I/O lets a secondary font task
 // run before the master font allocates its buffers).
 bool sleep_before_read(Runtime& rt, Ctx& ctx) {
-    constexpr std::uint32_t kBytesPerUs = 8;
-    constexpr std::uint32_t kSeekUs = 100;
+    constexpr std::uint32_t kBytesPerUs = 16;
+    constexpr std::uint32_t kSeekUs = 20;
+    if (ctx.gpr[6] < 4096u) return false;
     const std::uint32_t stack = ctx.gpr[29];
     if (const auto it = g_slow_reads.find(stack); it != g_slow_reads.end()) {
         ctx.set_gpr(4, it->second.file);
@@ -177,6 +178,12 @@ void call_system(Runtime& rt, std::string_view library, std::uint32_t nid, Ctx& 
     if (library != "IoFileMgrForUser") {
         rt.invoke_import(library, nid, ctx);
         return;
+    }
+    if (nid == 0x109F50BCu || nid == 0x89AA9906u) {  // sceIoOpen / sceIoOpenAsync
+        const std::string path = rt.memory().read_c_string(ctx.gpr[4], 256);
+        if (path.find(".pmf") != std::string::npos || path.find(".PMF") != std::string::npos) {
+            std::cout << "[movie] opened: " << path << std::endl;
+        }
     }
     if (nid == kIoRead && sleep_before_read(rt, ctx)) return;
     rt.invoke_import(library, nid, ctx);
