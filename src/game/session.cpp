@@ -78,6 +78,10 @@ void dispatch_import(psprecomp::Runtime& rt, psprecomp::AllegrexContext& ctx) {
 
 }  // namespace
 
+std::shared_ptr<pspweb::MovieDecoder> make_skip_movie_decoder() {
+    return std::make_shared<SkipMovieDecoder>();
+}
+
 Session::Session(const Config& config)
     : runtime_(std::make_unique<psprecomp::Runtime>()),
       config_(config),
@@ -131,11 +135,11 @@ Session::Session(const Config& config)
     kernel_->add_main_module(*module, start, end - start);
     kernel_->install(imports);
 #if defined(__EMSCRIPTEN__)
-    if (config.skip_intro) kernel_->set_movie_decoder(std::make_shared<SkipMovieDecoder>());
+    if (config.skip_intro) kernel_->set_movie_decoder(make_skip_movie_decoder());
 #else
     // Default to SkipMovieDecoder on native platforms until the host attaches a system H.264
     // decoder (or permanently when skip_intro is enabled), preventing 0-frame EOF deadlocks.
-    kernel_->set_movie_decoder(std::make_shared<SkipMovieDecoder>());
+    kernel_->set_movie_decoder(make_skip_movie_decoder());
 #endif
     if (title_ == GameTitle::Contagion) contagion::install(rt);
     else install_coded_arms(rt, config.system_language);

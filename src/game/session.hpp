@@ -12,7 +12,16 @@ namespace psprecomp {
 class Runtime;
 }  // namespace psprecomp
 
+namespace pspweb {
+class MovieDecoder;
+}  // namespace pspweb
+
 namespace coded2k5 {
+
+// 1-frame black movie decoder for Skip Intro and platforms without an H.264 decoder.
+// Emits 1 frame (iNum = 1) so Coded Arms increments frames_decoded_count and exits EOF cleanly,
+// then marks itself failed so the host drains all remaining ringbuffer packets immediately.
+std::shared_ptr<pspweb::MovieDecoder> make_skip_movie_decoder();
 
 struct Pad {
     std::uint32_t buttons = 0;
