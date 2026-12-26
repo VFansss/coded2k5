@@ -311,6 +311,7 @@ async function startGame() {
     Module.FS.mount(Module.FS.filesystems.IDBFS, {}, msRoot);
     await new Promise((res) => Module.FS.syncfs(true, () => res()));
     if (settings.debugMode) log("Debug mode active: using isolated save root " + msRoot);
+    refreshInlineMemoryCard(msRoot);
 
     // Write BOOT.BIN and disc manifest
     Module.FS.mkdirTree("/disc/PSP_GAME/SYSDIR");
@@ -551,6 +552,40 @@ function initTouchControls() {
   }
 }
 
+function refreshInlineMemoryCard(msRoot) {
+  const card = $("mc-inline-status");
+  if (!card || !window.Module?.FS) return;
+  const saveDir = `${msRoot}/PSP/SAVEDATA`;
+  const rows = [];
+  try {
+    for (const name of Module.FS.readdir(saveDir)) {
+      if (name === "." || name === "..") continue;
+      if (!/^(ULES00124|ULUS10019|ULES00718|ULUS10249)/.test(name)) continue;
+      const dir = `${saveDir}/${name}`;
+      let sfoBytes = null;
+      let dataBytes = null;
+      try { sfoBytes = Module.FS.readFile(`${dir}/PARAM.SFO`); } catch {}
+      try { dataBytes = Module.FS.readFile(`${dir}/CODED.ARM`); } catch {}
+      if (!dataBytes) { try { dataBytes = Module.FS.readFile(`${dir}/PROFILE.SAV`); } catch {} }
+      if (!sfoBytes && !dataBytes) continue;
+      const sum = window.CodedArmsSaves?.summarizeCodedArmsSave(sfoBytes, dataBytes);
+      if (sum) {
+        rows.push(`<div class="mc-slot"><b>${sum.playerName}</b> · <span>${name}</span><div>${sum.location}${sum.jackInTime ? ` · ${sum.jackInTime}` : ""}</div></div>`);
+      }
+    }
+  } catch {}
+  let asyncHtml = "";
+  try {
+    const raw = Module.FS.readFile(`${saveDir}/CODED_ASYNC.JSON`, { encoding: "utf8" });
+    const a = JSON.parse(raw);
+    const mode = a.onlineEnabled ? "● ONLINE" : "OFFLINE";
+    asyncHtml = `<div class="mc-slot"><b>Async Network: ${mode}${a.monthId ? ` · ${a.monthId}` : ""}</b><div>Echoes seen: ${a.echoesSeen || 0} · Avenged: ${a.echoesAvenged || 0} · Shared: ${a.echoesShared || 0}</div></div>`;
+  } catch {}
+  card.innerHTML = `<div class="mc-card-head"><b>Browser Memory Card</b></div>` +
+    (rows.length ? rows.join("") : `<div class="mc-none">No Coded Arms save slots found yet.</div>`) +
+    asyncHtml;
+}
+
 // ---- Emscripten Module callbacks ----
 let fpsFrames = 0;
 let fpsLast = performance.now();
@@ -564,13 +599,15 @@ window.Module = {
       updateGameSwitcherUi();
     });
   },
-  onVblank(_cpuMs, _gpuMs, _flips, _rate, gameplayFlag) {
+  onVblank(_cpuMs, _gpuMs, _flips, _rate, gameplayFlag, asyncOnlineFlag) {
     const nowGameplay = gameplayFlag !== 0;
     if (nowGameplay !== inGameplay) {
       inGameplay = nowGameplay;
       const t = $("touch");
       if (t) t.dataset.mode = inGameplay ? "gameplay" : "menu";
     }
+    const pill = $("online-pill");
+    if (pill) pill.hidden = !asyncOnlineFlag;
     fpsFrames++;
     const now = performance.now();
     if (now - fpsLast >= 1000) {
@@ -578,6 +615,46 @@ window.Module = {
       $("fps").textContent = settings.counter ? `${hz} Hz` : "";
       fpsFrames = 0;
       fpsLast = now;
+    }
+  },
+  async onAsyncHttp(reqId, method, path, body) {
+    const base = (document.documentElement.dataset.asyncUrl || "").replace(/\/+$/, "");
+    const deliver = (status, text) => {
+      if (!Module._coded_async_response || !Module._malloc || !Module.stringToUTF8) return;
+      const str = String(text || "");
+      const len = Module.lengthBytesUTF8(str) + 1;
+      const ptr = Module._malloc(len);
+      if (!ptr) return;
+      try {
+        Module.stringToUTF8(str, ptr, len);
+        Module._coded_async_response(reqId, status, ptr);
+      } finally {
+        Module._free(ptr);
+      }
+    };
+    if (!base) {
+      deliver(0, "");
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const init = {
+        method: method || "GET",
+        headers: { Accept: "application/json" },
+        signal: ctrl.signal,
+      };
+      if (init.method === "POST") {
+        init.headers["Content-Type"] = "application/json";
+        init.body = body || "";
+      }
+      const res = await fetch(base + path, init);
+      const txt = await res.text();
+      deliver(res.status, txt);
+    } catch {
+      deliver(0, "");
+    } finally {
+      clearTimeout(timer);
     }
   },
   onSound(pcm16) {
@@ -757,6 +834,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("keydown", (e) => {
     if (!running) return;
+    if (e.code === "F4") {
+      e.preventDefault();
+      Module._coded_toggle_async_screen?.();
+      return;
+    }
     if (e.code === "F5") {
       e.preventDefault();
       setRate(settings.rate > 30 ? 30 : 60);

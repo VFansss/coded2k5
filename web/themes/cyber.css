@@ -105,4 +105,15 @@ h3 { font-size: 1.05rem; line-height: 1.35; }
   padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted);
 }
 .game-badge.is-ready { border-color: var(--ok); color: var(--ok); background: var(--ok-tint); }
+.online-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 10px; min-height: 36px; border-radius: 6px;
+  border: 1px solid #00e676; background: #042216; color: #b8ffd8;
+  font-family: ui-monospace, Consolas, monospace; font-size: .78rem; font-weight: 700; letter-spacing: .06em;
+}
+.online-pill[hidden] { display: none; }
+.online-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #00ff88; box-shadow: 0 0 8px #00ff88;
+}
 @media (max-width: 600px) { .game-switcher { grid-template-columns: 1fr; } }

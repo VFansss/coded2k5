@@ -1,5 +1,7 @@
 package org.coded2k5.app;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.nio.ByteBuffer;
@@ -27,6 +29,39 @@ final class CodedSaveReader {
             this.player = player;
             this.detail = detail;
             this.bytes = bytes;
+        }
+    }
+
+    static final class AsyncStats {
+        final boolean onlineEnabled;
+        final String monthId;
+        final int seen;
+        final int avenged;
+        final int shared;
+
+        AsyncStats(boolean onlineEnabled, String monthId, int seen, int avenged, int shared) {
+            this.onlineEnabled = onlineEnabled;
+            this.monthId = monthId;
+            this.seen = seen;
+            this.avenged = avenged;
+            this.shared = shared;
+        }
+    }
+
+    static AsyncStats readAsyncStats(File memstick) {
+        File sidecar = new File(memstick, "PSP/SAVEDATA/CODED_ASYNC.JSON");
+        if (!sidecar.isFile() || sidecar.length() == 0 || sidecar.length() > 16384) return null;
+        try (FileInputStream in = new FileInputStream(sidecar)) {
+            String raw = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            JSONObject obj = new JSONObject(raw);
+            return new AsyncStats(
+                    obj.optBoolean("onlineEnabled", true),
+                    obj.optString("monthId", ""),
+                    obj.optInt("echoesSeen", 0),
+                    obj.optInt("echoesAvenged", 0),
+                    obj.optInt("echoesShared", 0));
+        } catch (Exception ignored) {
+            return null;
         }
     }
 

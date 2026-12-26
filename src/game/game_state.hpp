@@ -36,6 +36,11 @@ struct Addresses {
     std::uint32_t g_ammo_reserve = 0;
     std::uint32_t g_ammo_param_table = 0;
     std::uint32_t g_game_data = 0;
+    std::uint32_t g_game_flow = 0;
+    std::uint32_t g_title_mode_select = 0;
+    std::uint32_t g_weapon_mgrs = 0;
+    std::uint32_t debug_printf = 0;
+    std::uint32_t rlv_set_rand_seed = 0;
 };
 
 struct PlayerTelemetry {

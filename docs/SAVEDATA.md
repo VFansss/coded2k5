@@ -82,3 +82,20 @@ ms0:/PSP/SAVEDATA/
 - `PARAM.SFO` populates `TITLE = "Coded Arms® Contagion"`, `SAVEDATA_TITLE = <profile name>`, `SAVEDATA_DETAIL = "Profile"`, `SAVEDATA_DIRECTORY = "ULES00718PROFILE.P00"`.
 - `PROFILE.SAV` begins with a 32-bit little-endian size (`0x00020000`) followed by a tagged serialized key/value table (`t` = table, `n` = float32, `s` = length-prefixed string) containing `missions_available`, `player_name`, `video_list`, and `multiplayer`.
 - Both `web/saves.js` and the E2EE Memory Card Sync recognize `ULES00718*` and `ULUS10249*` directories alongside Coded Arms 1 slots.
+
+## Asynchronous Multiplayer Sidecar (`CODED_ASYNC.JSON`)
+
+To keep native PSP save files (`CODED.ARM`, `PROFILE.SAV`) 100% authentic and compatible with real PSP hardware and PPSSPP, all asynchronous multiplayer state is stored in a separate JSON sidecar:
+
+```text
+ms0:/PSP/SAVEDATA/CODED_ASYNC.JSON
+```
+
+Fields:
+- `version`: schema version (`1`).
+- `agentId`: anonymous 16-character Crockford Base32 identifier generated locally (used for server & client self-exclusion so you never see your own echoes).
+- `agentName`: sanitized display handle (up to 16 ASCII characters, default `"AGENT"`).
+- `onlineEnabled`: whether Monthly Async Multiplayer is enabled (`true` / `false`, toggleable only in the Main Menu's **ASYNC ONLINE** screen before loading a save).
+- `monthId`: active UTC monthly cycle (`YYYY-MM`, automatically resets rotation slots on rollover).
+- `campaignSlot` (`0..9`) / `infinitySlot` (`0..4`): player's current monthly seed rotation slot (increments on death).
+- `echoesSeen`, `echoesAvenged`, `echoesShared`: cumulative personal async telemetry displayed in the Memory Card UI and preserved in ZIP backups.

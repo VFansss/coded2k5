@@ -1,5 +1,6 @@
 #pragma once
 
+#include "async_runtime.hpp"
 #include "contagion/contagion_state.hpp"
 #include "game_state.hpp"
 #include "kernel.hpp"
@@ -73,12 +74,16 @@ public:
     const Addresses& addresses() const { return addresses_; }
     const contagion::Addresses& contagion_addresses() const { return contagion_addresses_; }
 
+    AsyncRuntime& async() { return *async_; }
+    const AsyncRuntime& async() const { return *async_; }
+
     psprecomp::Runtime& runtime() { return *runtime_; }
     pspweb::Kernel& kernel() { return *kernel_; }
 
 private:
     std::unique_ptr<psprecomp::Runtime> runtime_;
     std::unique_ptr<pspweb::Kernel> kernel_;
+    std::unique_ptr<AsyncRuntime> async_;
     Config config_;
     GameTitle title_ = GameTitle::Unknown;
     Addresses addresses_;

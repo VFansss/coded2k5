@@ -1,10 +1,12 @@
 #ifdef __ANDROID__
 #include "android.hpp"
+#include "async_runtime.hpp"
 
 #include <android/log.h>
 #include <jni.h>
 
 #include <atomic>
+#include <deque>
 #include <iostream>
 #include <mutex>
 #include <streambuf>
@@ -45,6 +47,15 @@ std::atomic<bool> g_physical_pulse{false};
 std::atomic<float> g_fps{0.0f};
 std::atomic<bool> g_jit{false};
 std::atomic<int> g_target_fps{60};
+std::atomic<bool> g_async_online{false};
+
+struct AsyncHttpResp {
+    std::uint64_t id = 0;
+    int status = 0;
+    std::string body;
+};
+std::deque<coded2k5::AsyncHttpRequest> g_async_out;
+std::deque<AsyncHttpResp> g_async_in;
 
 }  // namespace
 
@@ -82,6 +93,22 @@ void report_fps(float fps, bool jit_active) {
     g_jit.store(jit_active, std::memory_order_relaxed);
 }
 int target_fps() { return g_target_fps.load(std::memory_order_relaxed); }
+void notify_async_online(bool online) { g_async_online.store(online, std::memory_order_relaxed); }
+
+void pump_async_http(coded2k5::AsyncRuntime& async) {
+    while (auto req = async.poll_http_request()) {
+        std::lock_guard lock(g_mutex);
+        if (g_async_out.size() < 16u) g_async_out.push_back(std::move(*req));
+    }
+    std::deque<AsyncHttpResp> incoming;
+    {
+        std::lock_guard lock(g_mutex);
+        incoming.swap(g_async_in);
+    }
+    for (auto& resp : incoming) {
+        async.deliver_http_response(resp.id, resp.status, std::move(resp.body));
+    }
+}
 
 }  // namespace coded2k5::android
 
@@ -124,6 +151,44 @@ JNIEXPORT jfloat JNICALL Java_org_coded2k5_app_GameActivity_nativeGetFps(JNIEnv*
 
 JNIEXPORT void JNICALL Java_org_coded2k5_app_GameActivity_nativeSetTargetFps(JNIEnv*, jclass, jint fps) {
     g_target_fps.store(fps <= 30 ? 30 : 60, std::memory_order_relaxed);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_coded2k5_app_GameActivity_nativeIsAsyncOnline(JNIEnv*, jclass) {
+    return g_async_online.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jobjectArray JNICALL Java_org_coded2k5_app_GameActivity_nativePollAsyncRequest(JNIEnv* env, jclass) {
+    coded2k5::AsyncHttpRequest req;
+    {
+        std::lock_guard lock(g_mutex);
+        if (g_async_out.empty()) return nullptr;
+        req = std::move(g_async_out.front());
+        g_async_out.pop_front();
+    }
+    jclass str_cls = env->FindClass("java/lang/String");
+    jobjectArray arr = env->NewObjectArray(4, str_cls, nullptr);
+    const std::string id_str = std::to_string(req.id);
+    env->SetObjectArrayElement(arr, 0, env->NewStringUTF(id_str.c_str()));
+    env->SetObjectArrayElement(arr, 1, env->NewStringUTF(req.method.c_str()));
+    env->SetObjectArrayElement(arr, 2, env->NewStringUTF(req.path.c_str()));
+    env->SetObjectArrayElement(arr, 3, env->NewStringUTF(req.body.c_str()));
+    return arr;
+}
+
+JNIEXPORT void JNICALL Java_org_coded2k5_app_GameActivity_nativeDeliverAsyncResponse(
+    JNIEnv* env, jclass, jlong id, jint status, jstring body) {
+    std::string text;
+    if (body != nullptr) {
+        const char* chars = env->GetStringUTFChars(body, nullptr);
+        if (chars != nullptr) {
+            text = chars;
+            env->ReleaseStringUTFChars(body, chars);
+        }
+    }
+    std::lock_guard lock(g_mutex);
+    if (g_async_in.size() < 16u) {
+        g_async_in.push_back(AsyncHttpResp{static_cast<std::uint64_t>(id), static_cast<int>(status), std::move(text)});
+    }
 }
 
 }  // extern "C"

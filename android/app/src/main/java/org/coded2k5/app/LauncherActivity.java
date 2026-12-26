@@ -500,20 +500,34 @@ public final class LauncherActivity extends Activity {
         }
         ui.exportBtn.setEnabled(!entries.isEmpty());
         ui.syncBtn.setEnabled(!debug);
+        int sp = Look.dp(this, 8);
         if (entries.isEmpty()) {
             ui.savesBox.addView(Look.text(this,
                     debug ? "Memory Card (Debug): no saves yet." : "Memory Card: no saves yet.",
                     12, Look.MUTED, false));
-            return;
+        } else {
+            for (CodedSaveReader.Entry e : entries) {
+                LinearLayout row = Look.column(this);
+                row.setPadding(sp, sp, sp, sp);
+                row.setBackground(Look.surface(this, Look.PANEL_ALT, Look.BORDER));
+                row.addView(Look.text(this, e.player + "  ·  " + e.slot, 13, Look.TEXT, true));
+                Look.add(row, Look.text(this, e.detail, 12, Look.ACCENT, false), 2);
+                Look.add(ui.savesBox, row, 4);
+            }
         }
-        int sp = Look.dp(this, 8);
-        for (CodedSaveReader.Entry e : entries) {
-            LinearLayout row = Look.column(this);
-            row.setPadding(sp, sp, sp, sp);
-            row.setBackground(Look.surface(this, Look.PANEL_ALT, Look.BORDER));
-            row.addView(Look.text(this, e.player + "  ·  " + e.slot, 13, Look.TEXT, true));
-            Look.add(row, Look.text(this, e.detail, 12, Look.ACCENT, false), 2);
-            Look.add(ui.savesBox, row, 4);
+        if (!isContagion) {
+            CodedSaveReader.AsyncStats async = CodedSaveReader.readAsyncStats(ms);
+            if (async != null) {
+                LinearLayout aRow = Look.column(this);
+                aRow.setPadding(sp, sp, sp, sp);
+                aRow.setBackground(Look.surface(this, 0xFF061B13, async.onlineEnabled ? 0xFF00E676 : Look.BORDER));
+                String head = "Async Network: " + (async.onlineEnabled ? "● ONLINE" : "OFFLINE")
+                        + (async.monthId.isEmpty() ? "" : ("  ·  " + async.monthId));
+                aRow.addView(Look.text(this, head, 12, async.onlineEnabled ? 0xFF7AFFC2 : Look.MUTED, true));
+                String stats = "Echoes seen: " + async.seen + "  ·  Avenged: " + async.avenged + "  ·  Shared: " + async.shared;
+                Look.add(aRow, Look.text(this, stats, 11, Look.TEXT_2, false), 2);
+                Look.add(ui.savesBox, aRow, 6);
+            }
         }
     }
 

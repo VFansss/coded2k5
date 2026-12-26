@@ -118,6 +118,11 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .g_ammo_reserve = 0x09BF4124u,
             .g_ammo_param_table = 0x09BF4114u,
             .g_game_data = 0x09BEDCC4u,
+            .g_game_flow = 0x09BEDA70u,
+            .g_title_mode_select = 0x09BF2B84u,
+            .g_weapon_mgrs = 0x09BF3910u,
+            .debug_printf = 0x08879EB8u,
+            .rlv_set_rand_seed = 0x08835D84u,
         };
     }
     if (match_set_frame_interval(memory, 0x08879E60u)) {
@@ -135,6 +140,11 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .g_ammo_reserve = 0x09BE98A4u,
             .g_ammo_param_table = 0x09BE9894u,
             .g_game_data = 0x09BE3444u,
+            .g_game_flow = 0x09BE31F0u,
+            .g_title_mode_select = 0x09BE8304u,
+            .g_weapon_mgrs = 0x09BE9090u,
+            .debug_printf = 0x08879D20u,
+            .rlv_set_rand_seed = 0x08835D88u,
         };
     }
     return {};
