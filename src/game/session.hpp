@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game_state.hpp"
 #include "kernel.hpp"
 
 #include <cstdint>
@@ -16,8 +17,9 @@ struct Pad {
     std::uint32_t buttons = 0;
     std::uint8_t x = 128;
     std::uint8_t y = 128;
-    float aim_dx = 0.0f;  // smooth aim delta yaw (radians)
-    float aim_dy = 0.0f;  // smooth aim delta pitch (radians)
+    float aim_dx = 0.0f;  // smooth aim delta yaw (radians, +left)
+    float aim_dy = 0.0f;  // smooth aim delta pitch (radians, +down)
+    bool invert_y = false;
 };
 
 class Session {
@@ -30,6 +32,8 @@ public:
         bool jit_in_background = true;
         bool skip_intro = false;
         bool simulated_clock = false;
+        int target_fps = 60;  // 60 FPS preselected everywhere
+        bool smooth_aim = true;
     };
 
     explicit Session(const Config& config);
@@ -39,8 +43,12 @@ public:
 
     void set_pad(const Pad& pad);
     void set_jit(bool on);
+    void set_target_fps(int fps) { target_fps_ = fps; }
+    void set_smooth_aim(bool on) { smooth_aim_ = on; }
     bool frame(double budget_ms);
     bool in_movie() const { return movie_left_ > 0; }
+    bool in_gameplay() const;
+    Edition edition() const { return addresses_.edition; }
 
     psprecomp::Runtime& runtime() { return *runtime_; }
     pspweb::Kernel& kernel() { return *kernel_; }
@@ -49,7 +57,10 @@ private:
     std::unique_ptr<psprecomp::Runtime> runtime_;
     std::unique_ptr<pspweb::Kernel> kernel_;
     Config config_;
+    Addresses addresses_;
     bool translating_ = false;
+    bool smooth_aim_ = true;
+    int target_fps_ = 60;
     int movie_left_ = 0;
 };
 

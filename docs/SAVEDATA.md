@@ -1,0 +1,66 @@
+# Savedata Format (`CODED.ARM`)
+
+Tested edition: **Coded Arms (Europe) (`ULES-00124`, v1.00)**.
+
+## Directory layout
+
+Coded Arms stores up to **5 save slots** under the Memory Stick savedata directory:
+
+```text
+ms0:/PSP/SAVEDATA/
+  ULES00124000/   (Slot 1)
+    CODED.ARM
+    PARAM.SFO
+    ICON0.PNG
+    PIC1.PNG
+  ULES00124001/   (Slot 2)
+  ULES00124002/   (Slot 3)
+  ULES00124003/   (Slot 4)
+  ULES00124004/   (Slot 5)
+```
+
+- Europe (`ULES-00124`) uses directory prefix `ULES00124` + 3-digit zero-padded slot index (`000`–`004`).
+- USA (`ULUS-10019`) uses directory prefix `ULUS10019` + `000`–`004`.
+- The primary payload filename in every slot is `CODED.ARM`.
+
+## `PARAM.SFO` metadata
+
+When saving via `sceUtilitySavedataInitStart` (`SaveData_Save`), Coded Arms populates standard PSP `PARAM.SFO` keys:
+
+| Key | Format | Contents |
+| --- | --- | --- |
+| `TITLE` | UTF-8 | `"CODED ARMS"` |
+| `SAVEDATA_TITLE` | UTF-8 | Player / profile name (defaults to `"NewData"` until renamed) |
+| `SAVEDATA_DETAIL` | UTF-8 | Multi-line progress summary built by `SaveData_BuildDetailText` |
+| `SAVEDATA_DIRECTORY` | UTF-8 | e.g. `"ULES00124000"` |
+
+### `SAVEDATA_DETAIL` format
+
+`SaveData_BuildDetailText` formats the localized detail block using the strings adjacent to `CODED.ARM` in `BOOT.BIN`:
+
+- **In a Sector / Battlefield:**
+  ```text
+  SECTOR 01:
+      BASE  Lv. 3
+  Files decoded: 12
+  Jack in time: 01:24:15
+  ```
+- **In the Terminal:**
+  ```text
+  SECTOR 02: TERMINAL
+  Files decoded: 28
+  Jack in time: 03:10:42
+  ```
+
+Stage identifiers referenced by `SaveData_BuildDetailText`:
+- `STAGE_TRAINING` (`TRAINING`)
+- `STAGE_BASE` (`BASE`)
+- `STAGE_CITY` (`CITY`)
+- `STAGE_RUINS` (`RUINS`)
+- `STAGE_INFINITY` (`INFINITY`)
+
+## Memory Card summary & E2EE Sync
+
+- The Memory Card UI (Web, Windows, Android) inspects all 5 slots (`ULES00124000`–`004` / `ULUS10019000`–`004`), parses `PARAM.SFO` (`SAVEDATA_TITLE` and `SAVEDATA_DETAIL`) plus `CODED.ARM` byte length, and displays each occupied slot's profile name, current sector/stage/level, decoded files count, and jack-in time.
+- Cross-device E2EE save sync uses `relay-save-now` (`https://relay-save-now.sss-net.workers.dev/v1/games/coded2k5`) with unique encryption labels (`coded2k5-mc-*`) and transfers the slot files (`CODED.ARM` and `PARAM.SFO`) compressed and end-to-end encrypted.
+- After importing or receiving a save while the game is running, the session restarts so the game reloads the updated Memory Stick data instead of overwriting it from RAM.

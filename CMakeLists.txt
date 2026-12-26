@@ -38,7 +38,7 @@ target_compile_options(coded2k5_warnings INTERFACE
     $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>
     $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>)
 
-add_library(coded2k5_core STATIC src/core/version.cpp)
+add_library(coded2k5_core STATIC src/core/version.cpp src/core/kss_player.cpp)
 target_include_directories(coded2k5_core PUBLIC src/core)
 target_compile_definitions(coded2k5_core PRIVATE CODED2K5_VERSION="${CODED2K5_VERSION}")
 target_link_libraries(coded2k5_core PRIVATE coded2k5_warnings)
@@ -47,7 +47,7 @@ add_library(coded2k5_jit STATIC src/jit/arm64_compiler.cpp src/jit/region_jit.cp
 target_include_directories(coded2k5_jit PUBLIC src/jit)
 target_link_libraries(coded2k5_jit PUBLIC psprecomp_core PRIVATE coded2k5_warnings)
 
-add_library(coded2k5_game STATIC src/game/coded_arms.cpp src/game/session.cpp)
+add_library(coded2k5_game STATIC src/game/coded_arms.cpp src/game/game_state.cpp src/game/save_summary.cpp src/game/session.cpp)
 target_include_directories(coded2k5_game PUBLIC src/game)
 target_link_libraries(coded2k5_game PUBLIC hell2k_host coded2k5_jit PRIVATE coded2k5_warnings)
 
@@ -72,6 +72,12 @@ if(CODED2K5_BUILD_TESTS)
     add_executable(coded2k5_tests tests/test_core.cpp)
     target_link_libraries(coded2k5_tests PRIVATE coded2k5_core coded2k5_warnings)
     add_test(NAME core COMMAND coded2k5_tests)
+    add_executable(coded2k5_game_tests tests/test_game_state.cpp)
+    target_link_libraries(coded2k5_game_tests PRIVATE coded2k5_game coded2k5_warnings)
+    if(MINGW)
+        target_link_options(coded2k5_game_tests PRIVATE -static)
+    endif()
+    add_test(NAME game_state COMMAND coded2k5_game_tests)
     if(NOT EMSCRIPTEN)
         add_executable(coded2k5_jit_tests tests/test_region_jit.cpp)
         target_link_libraries(coded2k5_jit_tests PRIVATE coded2k5_jit ${CMAKE_DL_LIBS} coded2k5_warnings)

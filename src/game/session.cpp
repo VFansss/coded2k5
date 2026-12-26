@@ -33,7 +33,11 @@ void dispatch_import(psprecomp::Runtime& rt, psprecomp::AllegrexContext& ctx) {
 
 }  // namespace
 
-Session::Session(const Config& config) : runtime_(std::make_unique<psprecomp::Runtime>()), config_(config) {
+Session::Session(const Config& config)
+    : runtime_(std::make_unique<psprecomp::Runtime>()),
+      config_(config),
+      smooth_aim_(config.smooth_aim),
+      target_fps_(config.target_fps) {
     auto& rt = *runtime_;
     const auto path = config.disc / "PSP_GAME" / "SYSDIR" / "BOOT.BIN";
     if (!std::filesystem::is_regular_file(path))
@@ -45,6 +49,8 @@ Session::Session(const Config& config) : runtime_(std::make_unique<psprecomp::Ru
     if (!module || module->name != "Coded_Arms")
         throw std::runtime_error("this is not the executable of Coded Arms");
     const auto imports = elf.scan_imports(rt.memory(), *module);
+
+    addresses_ = detect_edition(rt.memory());
 
     std::uint32_t start = ~0u;
     std::uint32_t end = 0;
@@ -85,11 +91,20 @@ void Session::set_jit(bool on) {
     psprecomp::set_runtime_missing_code_handler(translating_ ? &regionjit::run : &pspvjit::execute_jit_or_interpret);
 }
 
+bool Session::in_gameplay() const {
+    std::uint32_t player = 0u;
+    return player_in_control(runtime_->memory(), addresses_, player);
+}
+
 void Session::set_pad(const Pad& pad) {
+    if (smooth_aim_ && (pad.aim_dx != 0.0f || pad.aim_dy != 0.0f)) {
+        apply_smooth_aim(runtime_->memory(), addresses_, pad.aim_dx, pad.aim_dy, pad.invert_y);
+    }
     kernel_->set_pad(pad.buttons, pad.x, pad.y);
 }
 
 bool Session::frame(double budget_ms) {
+    apply_frame_rate(runtime_->memory(), addresses_, target_fps_);
     const bool alive = kernel_->frame(budget_ms);
     constexpr int kMoviePause = 30;
     movie_left_ = take_movie_picture() ? kMoviePause : std::max(0, movie_left_ - 1);
