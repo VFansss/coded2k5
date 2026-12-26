@@ -2,6 +2,7 @@
 
 #include "psprecomp/runtime.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -129,7 +130,8 @@ bool sleep_before_read(Runtime& rt, Ctx& ctx) {
         return false;
     }
     g_slow_reads[stack] = {ctx.gpr[4], ctx.gpr[31]};
-    ctx.set_gpr(4, kSeekUs + ctx.gpr[6] / kBytesPerUs);
+    const std::uint32_t delay_us = std::min<std::uint32_t>(kSeekUs + ctx.gpr[6] / kBytesPerUs, 4000u);
+    ctx.set_gpr(4, delay_us);
     ctx.set_gpr(31, ctx.pc);
     rt.invoke_import("ThreadManForUser", 0xCEADEB47, ctx);  // sceKernelDelayThread
     return true;

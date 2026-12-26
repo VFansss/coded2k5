@@ -111,17 +111,15 @@ public final class GameActivity extends SDLActivity {
         if (lang == null || lang.isEmpty()) lang = "en";
 
         List<String> args = new ArrayList<>();
-        args.add("--disc");       args.add(disc.getAbsolutePath());
-        args.add("--data");       args.add(ms.getAbsolutePath());
-        args.add("--fps");        args.add(is60 ? "60" : "30");
-        args.add("--smooth-aim"); args.add(smoothAim ? "1" : "0");
-        args.add("--invert-y");   args.add(invertY ? "1" : "0");
-        args.add("--lang");       args.add(lang);
-        if (scale > 0) {
-            args.add("--scale");  args.add(String.valueOf(scale));
-        }
-        if (skipIntro) args.add("--skip-intro");
-        if (debugMode) args.add("--debug");
+        args.add("--disc");            args.add(disc.getAbsolutePath());
+        args.add("--data");            args.add(ms.getAbsolutePath());
+        args.add("--fps");             args.add(is60 ? "60" : "30");
+        args.add("--scale");           args.add(String.valueOf(scale));
+        args.add("--skip-intro-mode"); args.add(skipIntro ? "1" : "0");
+        args.add("--smooth-aim");      args.add(smoothAim ? "1" : "0");
+        args.add("--invert-y");        args.add(invertY ? "1" : "0");
+        args.add("--debug-mode");      args.add(debugMode ? "1" : "0");
+        args.add("--lang");            args.add(lang);
         return args.toArray(new String[0]);
     }
 

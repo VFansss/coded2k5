@@ -1,5 +1,6 @@
 // Runs Coded Arms without a window: interpreter/JIT + software renderer, dumping PPM frames,
 // with optional --debug (isolated ms0_debug saves) and --autoplay (headless level runner).
+#include "coded_arms.hpp"
 #include "game_state.hpp"
 #include "session.hpp"
 #include "version.hpp"
@@ -51,6 +52,7 @@ struct Options {
     std::filesystem::path disc;
     std::filesystem::path memstick;
     std::filesystem::path dump;
+    std::string lang = "en";
     int frames = 600;
     int dump_every = 60;
     int seconds = 60;
@@ -97,6 +99,7 @@ bool parse(int argc, char** argv, Options& o) {
         if (flag == "--disc") o.disc = value;
         else if (flag == "--ms") o.memstick = value;
         else if (flag == "--dump") o.dump = value;
+        else if (flag == "--lang") o.lang = value;
         else if (flag == "--frames") o.frames = std::stoi(value);
         else if (flag == "--dump-every") o.dump_every = std::stoi(value);
         else if (flag == "--seconds") o.seconds = std::stoi(value);
@@ -339,6 +342,7 @@ int run(const Options& o) {
         .skip_intro = o.skip_intro,
         .simulated_clock = o.simulated_clock,
         .target_fps = o.target_fps,
+        .system_language = coded2k5::psp_language_from_code(o.lang),
     });
     auto& rt = session.runtime();
     auto& kernel = session.kernel();

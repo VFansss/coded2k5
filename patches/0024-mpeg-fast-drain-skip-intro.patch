@@ -1,0 +1,19 @@
+diff --git a/src/host/mpeg.cpp b/src/host/mpeg.cpp
+index f4ef3fe..5203d32 100644
+--- a/src/host/mpeg.cpp
++++ b/src/host/mpeg.cpp
+@@ -353,6 +353,14 @@ void Kernel::install_mpeg() {
+         if (rb == 0u) return;
+         const std::uint32_t slots = std::max(m.load32(rb + kRbPackets), 1u);
+         const std::uint32_t first = m.load32(rb + kRbPacketsRead), avail = std::min(m.load32(rb + kRbPacketsAvail), slots);
++        if (!movie->playable()) {
++            // No decoder (e.g. Skip Intro): drain all buffered packets immediately so the movie finishes quickly.
++            const std::uint32_t held = movie->seen - movie->released;
++            if (avail > held) movie->seen += avail - held;
++            movie->pictures.clear();
++            movie->sounds.clear();
++            return;
++        }
+         std::vector<hell2k::PsmfPacket> packets;
+         while (for_pictures ? movie->pictures.size() <= Movie::kAhead : movie->sounds.empty()) {
+             const std::uint32_t held = movie->seen - movie->released;

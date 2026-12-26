@@ -46,12 +46,17 @@ struct Options {
     coded2k5::Screen::Options screen;
     int frames = 0;
     int target_fps = 60;
+    bool has_target_fps = false;
+    bool has_scale = false;
     bool skip_intro = false;
+    bool has_skip_intro = false;
     bool jit = true;
     bool smooth_aim = true;
+    bool has_smooth_aim = false;
     bool invert_y = false;
     bool has_invert_y = false;
     bool debug = false;
+    bool has_debug = false;
 };
 
 bool parse_args(int argc, char** argv, Options& o) {
@@ -59,8 +64,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         const std::string flag = argv[i];
         if (flag == "--hidden") { o.screen.hidden = true; continue; }
         if (flag == "--software") { o.screen.software = true; continue; }
-        if (flag == "--skip-intro") { o.skip_intro = true; continue; }
-        if (flag == "--debug") { o.debug = true; continue; }
+        if (flag == "--skip-intro") { o.skip_intro = true; o.has_skip_intro = true; continue; }
+        if (flag == "--debug") { o.debug = true; o.has_debug = true; continue; }
         if (flag[0] != '-') { o.iso = from_utf8(argv[i]); continue; }
         if (++i >= argc) return false;
         const char* val = argv[i];
@@ -76,12 +81,13 @@ bool parse_args(int argc, char** argv, Options& o) {
             o.capture_path = from_utf8(s.substr(sep + 1).c_str());
         }
         else if (flag == "--frames") o.frames = std::atoi(val);
-        else if (flag == "--fps") o.target_fps = std::atoi(val);
-        else if (flag == "--scale") o.screen.scale = std::atoi(val);
+        else if (flag == "--fps") { o.target_fps = std::atoi(val); o.has_target_fps = true; }
+        else if (flag == "--scale") { o.screen.scale = std::atoi(val); o.has_scale = true; }
         else if (flag == "--jit") o.jit = std::atoi(val) != 0;
-        else if (flag == "--smooth-aim") o.smooth_aim = std::atoi(val) != 0;
+        else if (flag == "--skip-intro-mode") { o.skip_intro = std::atoi(val) != 0; o.has_skip_intro = true; }
+        else if (flag == "--smooth-aim") { o.smooth_aim = std::atoi(val) != 0; o.has_smooth_aim = true; }
         else if (flag == "--invert-y") { o.invert_y = std::atoi(val) != 0; o.has_invert_y = true; }
-        else if (flag == "--debug-mode") o.debug = std::atoi(val) != 0;
+        else if (flag == "--debug-mode") { o.debug = std::atoi(val) != 0; o.has_debug = true; }
         else return false;
     }
     return true;
@@ -411,12 +417,13 @@ int main(int argc, char** argv) {
 
     coded2k5::Settings settings;
     settings.load(settings_file);
-    if (opt.target_fps != 60) settings.target_fps = opt.target_fps;
-    if (opt.screen.scale != 0) settings.scale = opt.screen.scale;
-    if (opt.skip_intro) settings.skip_intro = true;
-    settings.smooth_aim = opt.smooth_aim;
+    if (opt.has_target_fps) settings.target_fps = opt.target_fps;
+    if (opt.has_scale) settings.scale = opt.screen.scale;
+    if (opt.has_skip_intro) settings.skip_intro = opt.skip_intro;
+    if (opt.has_smooth_aim) settings.smooth_aim = opt.smooth_aim;
     if (opt.has_invert_y) settings.invert_y = opt.invert_y;
-    if (opt.debug || (std::getenv("CODED2K5_DEBUG") && std::string(std::getenv("CODED2K5_DEBUG")) == "1")) {
+    if (opt.has_debug) settings.debug_mode = opt.debug;
+    if (std::getenv("CODED2K5_DEBUG") && std::string(std::getenv("CODED2K5_DEBUG")) == "1") {
         settings.debug_mode = true;
     }
 #ifdef __ANDROID__

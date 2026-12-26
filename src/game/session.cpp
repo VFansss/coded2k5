@@ -5,6 +5,7 @@
 #include "contagion/contagion.hpp"
 
 #include "jit_engine.hpp"
+#include "movie_decoder.hpp"
 #include "region_jit.hpp"
 
 #include "psprecomp/common.hpp"
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <unordered_map>
@@ -22,6 +24,42 @@ namespace coded2k5 {
 namespace {
 
 constexpr const char* kGuestPath = "disc0:/PSP_GAME/SYSDIR/BOOT.BIN";
+
+// Coded Arms' movie player (EU 0x08922550) checks `frames_decoded_count > 0` before closing
+// a finished movie (`state = 6`). With `movie_decoder == nullptr`, 0 frames are decoded and
+// `readThread` spins forever at EOF on a black screen. Emitting a single black frame increments
+// `frames_decoded_count` to 1 and immediately marks the decoder failed so `mpeg.cpp` drains
+// the remaining ringbuffer packets and exits straight to the next screen in < 0.4s.
+class SkipMovieDecoder final : public pspweb::MovieDecoder {
+public:
+    bool open() override {
+        emitted_ = false;
+        failed_ = false;
+        return true;
+    }
+    void push(std::span<const std::uint8_t>, std::uint64_t, bool) override {}
+    bool take(std::uint32_t, std::uint8_t* rgba, std::uint32_t stride) override {
+        if (emitted_) {
+            failed_ = true;
+            return false;
+        }
+        emitted_ = true;
+        failed_ = true;
+        for (std::uint32_t y = 0; y < 272u; ++y) {
+            std::memset(rgba + static_cast<std::size_t>(y) * stride * 4u, 0, 480u * 4u);
+        }
+        return true;
+    }
+    [[nodiscard]] bool failed() const override { return failed_; }
+    void close() override {
+        emitted_ = false;
+        failed_ = false;
+    }
+
+private:
+    bool emitted_ = false;
+    bool failed_ = false;
+};
 
 std::unordered_map<std::uint32_t, std::pair<std::string, std::uint32_t>> g_imports;
 GameTitle g_active_title = GameTitle::CodedArms;
@@ -92,7 +130,13 @@ Session::Session(const Config& config)
         throw std::runtime_error("the list of the disc's files is missing");
     kernel_->add_main_module(*module, start, end - start);
     kernel_->install(imports);
-    if (config.skip_intro) kernel_->set_movie_decoder(nullptr);
+#if defined(__EMSCRIPTEN__)
+    if (config.skip_intro) kernel_->set_movie_decoder(std::make_shared<SkipMovieDecoder>());
+#else
+    // Default to SkipMovieDecoder on native platforms until the host attaches a system H.264
+    // decoder (or permanently when skip_intro is enabled), preventing 0-frame EOF deadlocks.
+    kernel_->set_movie_decoder(std::make_shared<SkipMovieDecoder>());
+#endif
     if (title_ == GameTitle::Contagion) contagion::install(rt);
     else install_coded_arms(rt, config.system_language);
     if (regionjit::available())

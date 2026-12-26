@@ -8,6 +8,9 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -309,12 +312,69 @@ public final class LauncherActivity extends Activity {
     private void addToggle(LinearLayout parent, String label, boolean initial, java.util.function.Consumer<Boolean> onChange) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(Look.text(this, label, 14, Look.TEXT_2, false), new LinearLayout.LayoutParams(0, -2, 1));
+        row.setPadding(0, Look.dp(this, 4), 0, Look.dp(this, 4));
+        row.addView(Look.text(this, label, 14, Look.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
         Switch sw = new Switch(this);
+        sw.setShowText(false);
+        sw.setThumbTintList(null);
+        sw.setTrackTintList(null);
+        sw.setTrackDrawable(makeSwitchTrack());
+        sw.setThumbDrawable(makeSwitchThumb());
+        sw.setSwitchMinWidth(Look.dp(this, 56));
+        sw.setMinimumHeight(Look.dp(this, 40));
         sw.setChecked(initial);
         sw.setOnCheckedChangeListener((v, checked) -> onChange.accept(checked));
         row.addView(sw);
-        Look.add(parent, row, 10);
+        row.setOnClickListener(v -> sw.toggle());
+        Look.add(parent, row, 6);
+    }
+
+    private StateListDrawable makeSwitchTrack() {
+        int w = Look.dp(this, 56);
+        int h = Look.dp(this, 28);
+        float r = h / 2f;
+        int stroke = Look.dp(this, 1.5f);
+
+        GradientDrawable on = new GradientDrawable();
+        on.setShape(GradientDrawable.RECTANGLE);
+        on.setSize(w, h);
+        on.setCornerRadius(r);
+        on.setColor(0xFF00E676);
+        on.setStroke(stroke, 0xFF7BFFB5);
+
+        GradientDrawable off = new GradientDrawable();
+        off.setShape(GradientDrawable.RECTANGLE);
+        off.setSize(w, h);
+        off.setCornerRadius(r);
+        off.setColor(0xFF1F2E28);
+        off.setStroke(stroke, 0xFF4F6B5E);
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_checked}, on);
+        states.addState(new int[]{}, off);
+        return states;
+    }
+
+    private StateListDrawable makeSwitchThumb() {
+        int sz = Look.dp(this, 22);
+        int inset = Look.dp(this, 3);
+
+        GradientDrawable on = new GradientDrawable();
+        on.setShape(GradientDrawable.OVAL);
+        on.setSize(sz, sz);
+        on.setColor(0xFFFFFFFF);
+        on.setStroke(Look.dp(this, 1), 0xFF00B85C);
+
+        GradientDrawable off = new GradientDrawable();
+        off.setShape(GradientDrawable.OVAL);
+        off.setSize(sz, sz);
+        off.setColor(0xFF9BB2A7);
+        off.setStroke(Look.dp(this, 1), 0xFF33473E);
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_checked}, new InsetDrawable(on, inset));
+        states.addState(new int[]{}, new InsetDrawable(off, inset));
+        return states;
     }
 
     private void addResolutionPicker(LinearLayout parent, SharedPreferences p) {
