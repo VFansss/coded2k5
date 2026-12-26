@@ -290,14 +290,13 @@ void draw_main_menu_entry(Canvas& cv, const AsyncOverlayView& view) {
 }
 
 void draw_desktop_online_pill(Canvas& cv, const AsyncOverlayView& view) {
-    // Top-right corner: [ 60 FPS ] [ ● ONLINE ] (only when Online Async is active on Desktop)
+    // Top-left corner: [ 60 FPS ] [ ● ONLINE ] so Coded Arms' top-right minimap & level stay 100% clear.
     const std::string fps_str = std::to_string(std::max(0, view.desktop_fps)) + " FPS";
     const int fps_w = cv.text_width(fps_str) + 12;
     const int on_w = cv.text_width("ONLINE") + 20;
     const int gap = 4;
-    const int right_edge = kOverlayWidth - 6;
-    const int on_x = right_edge - on_w;
-    const int fps_x = on_x - gap - fps_w;
+    constexpr int fps_x = 6;
+    const int on_x = fps_x + fps_w + gap;
     constexpr int y = 5;
     constexpr int h = 15;
 

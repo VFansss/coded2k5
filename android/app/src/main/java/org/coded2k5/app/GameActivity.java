@@ -1,6 +1,12 @@
 package org.coded2k5.app;
 
+import android.animation.ValueAnimator;
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,6 +20,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.animation.LinearInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -46,8 +53,61 @@ public final class GameActivity extends SDLActivity {
     public static native String[] nativePollAsyncRequest();
     public static native void nativeDeliverAsyncResponse(long id, int status, String body);
 
+    private static final long HOLD_MENU_MS = 600L;
+
+    /**
+     * Top-left "XX FPS - Hold Menu" pill that fills smoothly left-to-right while held,
+     * keeping the exact same text and width so the HUD never shrinks or jumps.
+     */
+    private static final class HoldMenuPill extends TextView {
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final Path clipPath = new Path();
+        private final float radius;
+        private float progress = 0f;
+
+        HoldMenuPill(Context ctx) {
+            super(ctx);
+            radius = Look.dp(ctx, 10);
+            bgPaint.setStyle(Paint.Style.FILL);
+            bgPaint.setColor(0x7706140E);
+            fillPaint.setStyle(Paint.Style.FILL);
+            fillPaint.setColor(0xBB00E676);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(Math.max(1f, Look.dp(ctx, 1)));
+            strokePaint.setColor(0x881E573E);
+            setWillNotDraw(false);
+        }
+
+        void setHoldProgress(float p) {
+            progress = Math.max(0f, Math.min(1f, p));
+            strokePaint.setColor(progress > 0f ? 0xFF00FF88 : 0x881E573E);
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float half = strokePaint.getStrokeWidth() * 0.5f;
+            rect.set(half, half, getWidth() - half, getHeight() - half);
+            canvas.drawRoundRect(rect, radius, radius, bgPaint);
+            if (progress > 0f) {
+                canvas.save();
+                clipPath.reset();
+                clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW);
+                canvas.clipPath(clipPath);
+                canvas.drawRect(rect.left, rect.top, rect.left + rect.width() * progress, rect.bottom, fillPaint);
+                canvas.restore();
+            }
+            canvas.drawRoundRect(rect, radius, radius, strokePaint);
+            super.onDraw(canvas);
+        }
+    }
+
     private TouchOverlayView touchOverlay;
-    private Button menuPill;
+    private HoldMenuPill menuPill;
+    private ValueAnimator holdAnim;
     private View onlinePill;
     private AsyncBridge asyncBridge;
     private boolean fps60 = true;
@@ -171,53 +231,56 @@ public final class GameActivity extends SDLActivity {
         addContentView(touchOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Semi-transparent top-left "XX FPS - Hold Menu" pill (hold ~600ms to return to Launcher)
-        menuPill = new Button(this);
+        // Unified top-left HUD strip: [ XX FPS - Hold Menu ]  [ 60 FPS / ORIG ]  [ ● ONLINE ]
+        // Keeps the top-right corner completely clear for Coded Arms' minimap and level counter.
+        int padH = Look.dp(this, 10), padV = Look.dp(this, 4), gap = Look.dp(this, 6);
+        int m = Look.dp(this, 8);
+
+        LinearLayout topLeft = new LinearLayout(this);
+        topLeft.setOrientation(LinearLayout.HORIZONTAL);
+        topLeft.setGravity(Gravity.CENTER_VERTICAL);
+
+        menuPill = new HoldMenuPill(this);
         menuPill.setText("Hold Menu");
         menuPill.setTextSize(11);
-        menuPill.setTextColor(0xDDebfff5);
-        menuPill.setBackground(Look.surface(this, 0x7706140E, 0x881E573E));
-        menuPill.setAllCaps(false);
-        int padH = Look.dp(this, 10), padV = Look.dp(this, 4);
+        menuPill.setTextColor(0xEEebfff5);
+        menuPill.setGravity(Gravity.CENTER);
         menuPill.setPadding(padH, padV, padH, padV);
-        menuPill.setMinHeight(0);
-        menuPill.setMinimumHeight(0);
-        menuPill.setMinWidth(0);
-        menuPill.setMinimumWidth(0);
+        menuPill.setClickable(true);
         menuPill.setOnTouchListener((v, ev) -> {
             int a = ev.getActionMasked();
             if (a == MotionEvent.ACTION_DOWN) {
                 holdingMenu = true;
-                menuPill.setText("Holding…");
-                handler.postDelayed(returnToLauncher, 600);
+                if (holdAnim != null) holdAnim.cancel();
+                holdAnim = ValueAnimator.ofFloat(0f, 1f);
+                holdAnim.setDuration(HOLD_MENU_MS);
+                holdAnim.setInterpolator(new LinearInterpolator());
+                holdAnim.addUpdateListener(anim -> menuPill.setHoldProgress((float) anim.getAnimatedValue()));
+                holdAnim.start();
+                handler.postDelayed(returnToLauncher, HOLD_MENU_MS);
                 return true;
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                 holdingMenu = false;
                 handler.removeCallbacks(returnToLauncher);
+                if (holdAnim != null) {
+                    holdAnim.cancel();
+                    holdAnim = null;
+                }
+                menuPill.setHoldProgress(0f);
                 return true;
             }
             return false;
         });
-        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.START);
-        int m = Look.dp(this, 8);
-        mp.setMargins(m, m, m, m);
-        addContentView(menuPill, mp);
+        topLeft.addView(menuPill);
 
-        // Top-right HUD bar: [ 60 FPS / ORIG ]  [ ● ONLINE ] (ONLINE visible only when Async Online is enabled)
         if (!isContagion) {
             asyncBridge = new AsyncBridge(Portal.text(this, "asyncUrl"), GameActivity::nativeDeliverAsyncResponse);
-
-            LinearLayout topRight = new LinearLayout(this);
-            topRight.setOrientation(LinearLayout.HORIZONTAL);
-            topRight.setGravity(Gravity.CENTER_VERTICAL);
 
             Button fpsBtn = new Button(this);
             fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
             fpsBtn.setTextSize(11);
             fpsBtn.setTextColor(Look.ACCENT);
-            fpsBtn.setBackground(Look.surface(this, 0x99081711, Look.BORDER));
+            fpsBtn.setBackground(Look.surface(this, 0x88081711, Look.BORDER));
             fpsBtn.setAllCaps(false);
             fpsBtn.setPadding(padH, padV, padH, padV);
             fpsBtn.setMinHeight(0);
@@ -230,12 +293,15 @@ public final class GameActivity extends SDLActivity {
                 nativeSetTargetFps(fps60 ? 60 : 30);
                 fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
             });
-            topRight.addView(fpsBtn);
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            flp.setMarginStart(gap);
+            topLeft.addView(fpsBtn, flp);
 
             LinearLayout onlineRow = new LinearLayout(this);
             onlineRow.setOrientation(LinearLayout.HORIZONTAL);
             onlineRow.setGravity(Gravity.CENTER_VERTICAL);
-            onlineRow.setBackground(Look.surface(this, 0xBB042216, 0xFF00E676));
+            onlineRow.setBackground(Look.surface(this, 0xAA042216, 0xFF00E676));
             onlineRow.setPadding(Look.dp(this, 8), padV, Look.dp(this, 9), padV);
             onlineRow.setVisibility(View.GONE);
 
@@ -254,16 +320,16 @@ public final class GameActivity extends SDLActivity {
 
             LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            olp.setMarginStart(Look.dp(this, 6));
-            topRight.addView(onlineRow, olp);
+            olp.setMarginStart(gap);
+            topLeft.addView(onlineRow, olp);
             onlinePill = onlineRow;
-
-            FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.END);
-            fp.setMargins(m, m, m, m);
-            addContentView(topRight, fp);
         }
+
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        barLp.setMargins(m, m, m, m);
+        addContentView(topLeft, barLp);
         handler.postDelayed(pollTask, 120);
     }
 
@@ -304,6 +370,10 @@ public final class GameActivity extends SDLActivity {
     protected void onDestroy() {
         handler.removeCallbacks(returnToLauncher);
         handler.removeCallbacks(pollTask);
+        if (holdAnim != null) {
+            holdAnim.cancel();
+            holdAnim = null;
+        }
         if (asyncBridge != null) {
             asyncBridge.close();
             asyncBridge = null;

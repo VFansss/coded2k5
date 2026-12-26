@@ -194,7 +194,7 @@ public final class LauncherActivity extends Activity {
         ctrlCard.addView(Look.text(this, "Controls", 16, Look.TEXT, true));
         addInfoRow(ctrlCard, "Touch (FPS)", "Left stick moves; drag right half (or while holding FIRE) for 1:1 Smooth Aim; radial buttons for Jump, Zoom, Reload and W+/W-.");
         addInfoRow(ctrlCard, "Portrait Mode", "Controls automatically relocate cleanly below the 16:9 viewport when rotated vertically.");
-        addInfoRow(ctrlCard, "Hold Menu", "Hold the top-left FPS pill (~0.6s) to return here. Tap the top-right pill to toggle 60 FPS / Original.");
+        addInfoRow(ctrlCard, "Hold Menu", "Hold the top-left pill (~0.6s, fills green) to return here. Tap 60 FPS / ORIG right next to it to switch frame rate.");
         addInfoRow(ctrlCard, "Gamepad", "Physical controllers & Android handhelds work out of the box (dual-stick Smooth Aim); touch overlay hides automatically.");
         Look.add(root, ctrlCard, 14);
 
