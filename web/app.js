@@ -494,7 +494,7 @@ function initTouchControls() {
     btn.addEventListener("pointercancel", up);
   }
 
-  // Right-half smooth aim touch-drag zone
+  // Full-screen smooth aim touch-drag zone (anywhere outside the left stick and buttons)
   const aimZone = $("touch-aim");
   aimZone?.addEventListener("pointerdown", (e) => {
     e.preventDefault();

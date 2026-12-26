@@ -388,6 +388,7 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_ANDROID_ALLOW_RECREATE_ACTIVITY, "1");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");  // force landscape even when phone is upright: without it SDL overrides the manifest
 #endif
     Options opt;
     if (!parse_args(argc, argv, opt)) {

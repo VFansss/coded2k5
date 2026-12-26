@@ -16,8 +16,8 @@
 - **Status:** Implemented across Windows (`src/app/main.cpp`), Web (`src/web/main.cpp` + `web/app.js`), and Android (`TouchOverlayView.java` + `GameActivity.java`).
 
 ## Unified FPS Touch Controls
-- **Criteria:** Single ergonomic FPS touch layout (no lite/full split) visible on Web and Android, automatically hidden when physical gamepad, keyboard, or hardware Android buttons are used and restored on touch.
-- **How:** Left floating thumbstick + right look-drag zone + dedicated Fire, Zoom, Reload, Jump, Weapon Swap, Start/Pause, and D-Pad buttons (`web/touch.css`, `web/app.js`, `android/.../TouchOverlayView.java`, `docs/TOUCH.md`).
+- **Criteria:** Single ergonomic FPS touch layout (no lite/full split) visible on Web and Android, automatically hidden when physical gamepad, keyboard, or hardware Android buttons are used and restored on touch; movement restricted strictly to the bottom-left thumbstick area while touching anywhere else outside the stick and buttons drives free-look Smooth Aim. Android gameplay forces landscape orientation on launch for both games.
+- **How:** Bottom-left thumbstick hit circle + full-screen look-drag zone behind stick and buttons + dedicated Fire (with aim-while-firing), Zoom, Reload, Jump, Weapon Swap, Start/Select, and D-Pad buttons (`web/touch.css`, `web/app.js`, `android/.../TouchOverlayView.java`, `docs/TOUCH.md`); `SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight")` in `src/app/main.cpp` paired with `sensorLandscape` on `GameActivity`.
 - **Status:** Implemented on Web and Android.
 
 ## Memory Card & E2EE Save Sync
