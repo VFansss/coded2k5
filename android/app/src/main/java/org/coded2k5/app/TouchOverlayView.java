@@ -29,8 +29,10 @@ public final class TouchOverlayView extends View {
         final boolean aimDrag;
         final boolean fpsOnly;
         final boolean menuOnly;
+        final boolean contagionOnly;
 
-        Btn(String label, int mask, float rx, float ry, float radiusDp, boolean aimDrag, boolean fpsOnly, boolean menuOnly) {
+        Btn(String label, int mask, float rx, float ry, float radiusDp, boolean aimDrag,
+            boolean fpsOnly, boolean menuOnly, boolean contagionOnly) {
             this.label = label;
             this.mask = mask;
             this.rx = rx;
@@ -39,32 +41,34 @@ public final class TouchOverlayView extends View {
             this.aimDrag = aimDrag;
             this.fpsOnly = fpsOnly;
             this.menuOnly = menuOnly;
+            this.contagionOnly = contagionOnly;
         }
     }
 
     private static final Btn[] BUTTONS = {
-            // FPS Gameplay cluster (R = FIRE, L = JUMP, Cross = USE/SKIP dialogue in Contagion)
-            new Btn("FIRE",  0x0200, 0.87f, 0.72f, 36f, true,  true,  false),
-            new Btn("JUMP",  0x0100, 0.92f, 0.44f, 26f, false, true,  false),
-            new Btn("ZOOM",  0x0010, 0.77f, 0.48f, 24f, false, true,  false),
-            new Btn("RLD",   0x0040, 0.72f, 0.80f, 24f, false, true,  false),
-            new Btn("USE/X", 0x4000, 0.61f, 0.80f, 22f, false, true,  false),
-            new Btn("W-",    0x0080, 0.30f, 0.86f, 22f, false, true,  false),
-            new Btn("W+",    0x0020, 0.39f, 0.86f, 22f, false, true,  false),
+            // FPS Gameplay cluster: radial arc around FIRE (RLD, ZOOM, W+, JUMP), W- near left stick
+            new Btn("FIRE",   0x0200, 0.87f, 0.72f, 36f, true,  true,  false, false),
+            new Btn("RLD",    0x0040, 0.72f, 0.81f, 24f, false, true,  false, false),
+            new Btn("ZOOM",   0x0010, 0.74f, 0.55f, 24f, false, true,  false, false),
+            new Btn("W+",     0x0020, 0.82f, 0.44f, 23f, false, true,  false, false),
+            new Btn("JUMP",   0x0100, 0.91f, 0.49f, 25f, false, true,  false, false),
+            new Btn("W-",     0x0080, 0.29f, 0.85f, 23f, false, true,  false, false),
+            // Contagion-only Cross in FPS mode (skip tutorial dialogue / interact / hack)
+            new Btn("X",      0x4000, 0.62f, 0.81f, 22f, false, true,  false, true),
             // Shared top controls
-            new Btn("MAP",   0x0001, 0.44f, 0.08f, 20f, false, false, false),
-            new Btn("START", 0x0008, 0.56f, 0.08f, 20f, false, false, false),
+            new Btn("SELECT", 0x0001, 0.44f, 0.08f, 22f, false, false, false, false),
+            new Btn("START",  0x0008, 0.56f, 0.08f, 22f, false, false, false, false),
             // Menu pad (includes L/R shoulder buttons + analog stick for rotating 3D map)
-            new Btn("L",  0x0100, 0.08f, 0.24f, 22f, false, false, true),
-            new Btn("R",  0x0200, 0.92f, 0.24f, 22f, false, false, true),
-            new Btn("^",  0x0010, 0.13f, 0.54f, 21f, false, false, true),
-            new Btn("v",  0x0040, 0.13f, 0.80f, 21f, false, false, true),
-            new Btn("<",  0x0080, 0.06f, 0.67f, 21f, false, false, true),
-            new Btn(">",  0x0020, 0.20f, 0.67f, 21f, false, false, true),
-            new Btn("TR", 0x1000, 0.86f, 0.56f, 22f, false, false, true),
-            new Btn("X",  0x4000, 0.86f, 0.82f, 24f, false, false, true),
-            new Btn("SQ", 0x8000, 0.79f, 0.69f, 22f, false, false, true),
-            new Btn("O",  0x2000, 0.93f, 0.69f, 22f, false, false, true),
+            new Btn("L",  0x0100, 0.08f, 0.24f, 22f, false, false, true, false),
+            new Btn("R",  0x0200, 0.92f, 0.24f, 22f, false, false, true, false),
+            new Btn("^",  0x0010, 0.13f, 0.54f, 21f, false, false, true, false),
+            new Btn("v",  0x0040, 0.13f, 0.80f, 21f, false, false, true, false),
+            new Btn("<",  0x0080, 0.06f, 0.67f, 21f, false, false, true, false),
+            new Btn(">",  0x0020, 0.20f, 0.67f, 21f, false, false, true, false),
+            new Btn("TR", 0x1000, 0.86f, 0.56f, 22f, false, false, true, false),
+            new Btn("X",  0x4000, 0.86f, 0.82f, 24f, false, false, true, false),
+            new Btn("SQ", 0x8000, 0.79f, 0.69f, 22f, false, false, true, false),
+            new Btn("O",  0x2000, 0.93f, 0.69f, 22f, false, false, true, false),
     };
 
     private final Listener listener;
@@ -73,6 +77,7 @@ public final class TouchOverlayView extends View {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private boolean gameplay = false;
+    private boolean contagion = false;
     private boolean hiddenByPhysical = false;
 
     private int stickPointer = -1;
@@ -114,7 +119,15 @@ public final class TouchOverlayView extends View {
         }
     }
 
+    public void setContagion(boolean isContagion) {
+        if (this.contagion != isContagion) {
+            this.contagion = isContagion;
+            invalidate();
+        }
+    }
+
     private boolean isBtnVisible(Btn b) {
+        if (b.contagionOnly && !contagion) return false;
         if (b.fpsOnly && !gameplay) return false;
         if (b.menuOnly && gameplay) return false;
         return true;

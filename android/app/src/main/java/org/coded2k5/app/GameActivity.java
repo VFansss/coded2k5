@@ -95,6 +95,7 @@ public final class GameActivity extends SDLActivity {
         nativeSetTargetFps(fps60 ? 60 : 30);
 
         touchOverlay = new TouchOverlayView(this, GameActivity::nativeSetTouchPad);
+        touchOverlay.setContagion("disc_contagion".equals(discDirName));
         addContentView(touchOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 

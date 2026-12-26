@@ -70,9 +70,6 @@ private:
     bool smooth_aim_ = true;
     int target_fps_ = 60;
     int movie_left_ = 0;
-    std::uint64_t last_flips_ = 0;
-    std::uint64_t flip_sample_us_ = 0;
-    float measured_fps_ = 60.0f;
 };
 
 }  // namespace coded2k5

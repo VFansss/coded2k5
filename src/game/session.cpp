@@ -135,25 +135,9 @@ void Session::set_pad(const Pad& pad) {
 
 bool Session::frame(double budget_ms) {
     if (title_ == GameTitle::CodedArms) {
-        apply_frame_rate(runtime_->memory(), addresses_, target_fps_, measured_fps_);
+        apply_frame_rate(runtime_->memory(), addresses_, target_fps_, 60.0f);
     }
     const bool alive = kernel_->frame(budget_ms);
-    const std::uint64_t now_us = static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count());
-    const std::uint64_t flips = kernel_->display().flips;
-    if (flip_sample_us_ == 0u) {
-        flip_sample_us_ = now_us;
-        last_flips_ = flips;
-    } else if (now_us >= flip_sample_us_ + 250'000u) {
-        const float dt_sec = static_cast<float>(now_us - flip_sample_us_) * 1e-6f;
-        const float instant = static_cast<float>(flips - last_flips_) / dt_sec;
-        if (instant >= 10.0f && instant <= 65.0f) {
-            measured_fps_ = measured_fps_ * 0.6f + instant * 0.4f;
-        }
-        flip_sample_us_ = now_us;
-        last_flips_ = flips;
-    }
     constexpr int kMoviePause = 30;
     const bool got_pic = (title_ == GameTitle::Contagion) ? contagion::take_movie_picture() : take_movie_picture();
     movie_left_ = got_pic ? kMoviePause : std::max(0, movie_left_ - 1);

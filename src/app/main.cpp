@@ -519,7 +519,7 @@ int main(int argc, char** argv) {
         int frame = 0;
         auto next_vblank = Clock::now();
         auto fps_window = next_vblank;
-        int fps_frames = 0;
+        std::uint64_t fps_last_flips = session.kernel().display().flips;
 
         const bool is_ca1 = session.title() == coded2k5::GameTitle::CodedArms;
         const std::string game_label = is_ca1 ? "Coded Arms" : "Coded Arms: Contagion";
@@ -608,22 +608,22 @@ int main(int argc, char** argv) {
             if (!session.frame(14.0)) break;
             screen->present();
             ++frame;
-            ++fps_frames;
 
             const auto now = Clock::now();
             if (now - fps_window >= std::chrono::seconds(1)) {
-                const float fps = static_cast<float>(fps_frames) /
+                const std::uint64_t flips = session.kernel().display().flips;
+                const float fps = static_cast<float>(flips - fps_last_flips) /
                                   std::chrono::duration<float>(now - fps_window).count();
 #ifdef __ANDROID__
                 coded2k5::android::report_fps(fps, regionjit::available());
 #else
                 if (settings.show_fps) {
                     std::string title = std::string("coded2k5 ") + coded2k5::version() + " — " +
-                                        std::to_string(static_cast<int>(fps + 0.5f)) + " Hz";
+                                        std::to_string(static_cast<int>(fps + 0.5f)) + " FPS";
                     SDL_SetWindowTitle(window, title.c_str());
                 }
 #endif
-                fps_frames = 0;
+                fps_last_flips = flips;
                 fps_window = now;
             }
 

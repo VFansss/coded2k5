@@ -370,7 +370,7 @@ int run(const Options& o) {
             if (session.title() == coded2k5::GameTitle::CodedArms) {
                 const auto tel = coded2k5::read_telemetry(rt.memory(), session.addresses());
                 if (tel.in_control || tel.enemies_alive > 0) {
-                    std::cout << " [3D in_ctrl=" << tel.in_control << " pos=(" << tel.x << "," << tel.z
+                    std::cout << " [3D in_ctrl=" << tel.in_control << " pos=(" << tel.x << "," << tel.y << "," << tel.z
                               << ") hp=" << tel.health << " enemies=" << tel.enemies_alive
                               << " gimmicks=" << tel.gimmicks << " end=" << tel.level_end << "]";
                 }
