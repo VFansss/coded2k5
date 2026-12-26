@@ -1,0 +1,13 @@
+{
+  "projectName": "coded2k5",
+  "gameTitle": "Coded Arms",
+  "discId": "ULES-00124",
+  "isoLabel": "Coded Arms (Europe).iso",
+  "repository": "https://github.com/VFansss/coded2k5",
+  "donationUrl": "https://paypal.me/VFansss",
+  "theme": "cyber",
+  "relayUrl": "https://relay-save-now.sss-net.workers.dev/v1/games/coded2k5",
+  "nativeDownloads": true,
+  "firefoxNotice": true,
+  "mobileNotice": true
+}

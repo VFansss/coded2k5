@@ -1,0 +1,43 @@
+# Building coded2k5
+
+All builds go through `build.py` (Python 3 standard library only, no WSL2, no Bash). Run `py build.py` on Windows or `python3 build.py` on macOS and Linux to open the interactive menu, or pass a command directly.
+
+## Requirements
+
+- Python 3.11+
+- Git
+- CMake 3.24+ and Ninja
+- C++20 compiler (MinGW-w64 GCC or MSVC on Windows, GCC/Clang on Linux, Xcode Clang on macOS)
+- Web target: Emscripten (`emsdk`) and Node.js
+- Android target: Android SDK (API 35+, NDK 28+) and JDK 21
+
+Run `py build.py install tools` to check for missing tools, and `py build.py project info` to print detected versions.
+
+## Commands
+
+### Build
+- `build.py build windows` / `linux` / `macos` — release native build and package in `dist/<system>/`
+- `build.py build windows-debug` / `linux-debug` / `macos-debug` — debug native build
+- `build.py build web` — WebAssembly build and web portal in `dist/web/`
+- `build.py build android` — release Android APK in `dist/android/` (`--abis arm64-v8a` by default)
+- `build.py build android-debug` — debug Android APK in `dist/android-debug/`
+
+### Run
+- `build.py run windows` / `linux` / `macos` — run the built native executable
+- `build.py run headless` — boot your own Coded Arms ISO in `.references/` without a window
+- `build.py run headless-web` — run the headless runner in Node.js (WebAssembly)
+- `build.py run web` — serve `dist/web/` locally with COOP/COEP headers
+
+### Check
+- `build.py check legal [paths...]` — verify no copyrighted game data or generated code is present
+- `build.py check python` — run Python unit tests
+- `build.py check cpp` — build and run C++ tests via CTest
+- `build.py check web` — build and run the WebAssembly Region JIT tests in Node.js
+
+### Project & Chains
+- `build.py project info` — show detected toolchain and presets
+- `build.py project icons` — regenerate Windows and Android icons from `media/logo.svg`
+- `build.py project bump-patch` / `bump-minor` — increment `VERSION`
+- `build.py chain check-all` — run legal, Python, and C++ checks
+- `build.py chain build-run-windows` / `build-run-web` — build and launch in one step
+- `build.py chain for-testing` / `for-release` — batch groups from `config/build-for.json`

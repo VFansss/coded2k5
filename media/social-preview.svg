@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040b08"/>
+      <stop offset="50%" stop-color="#091f16"/>
+      <stop offset="100%" stop-color="#040b08"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="48%" r="52%">
+      <stop offset="0%" stop-color="#1ee38b" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#040b08" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="matrix" width="28" height="28" patternUnits="userSpaceOnUse">
+      <rect x="2" y="2" width="8" height="8" fill="#1ee38b" opacity="0.22"/>
+      <rect x="16" y="2" width="8" height="8" fill="#19a868" opacity="0.10"/>
+      <rect x="2" y="16" width="8" height="8" fill="#19a868" opacity="0.14"/>
+      <rect x="16" y="16" width="8" height="8" fill="#42ffaa" opacity="0.26"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#matrix)"/>
+  <rect width="1280" height="640" fill="url(#glow)"/>
+  <path d="M48 48 L1232 48 L1232 512 L1152 592 L48 592 Z" fill="#06120d" fill-opacity="0.78" stroke="#1ee38b" stroke-width="3"/>
+  <!-- Centered skull emblem above title -->
+  <g transform="translate(532, 84) scale(0.84)">
+    <circle cx="128" cy="128" r="98" fill="#0a1f16" stroke="#19a868" stroke-width="3"/>
+    <path d="M128 48 C84 48 64 78 64 114 C64 138 76 152 84 162 L88 192 C88 202 98 208 110 208 L146 208 C158 208 168 202 168 192 L172 162 C180 152 192 138 192 114 C192 78 172 48 128 48 Z"
+          fill="#0d2b1e" stroke="#42ffaa" stroke-width="5"/>
+    <path d="M84 82 Q128 64 172 82 M72 104 Q128 90 184 104 M128 48 L128 118 M102 54 Q96 86 98 118 M154 54 Q160 86 158 118" fill="none" stroke="#1ee38b" stroke-width="2.5"/>
+    <path d="M82 118 Q100 108 116 122 Q112 144 92 144 Q78 140 82 118 Z" fill="#040a07" stroke="#42ffaa" stroke-width="4"/>
+    <path d="M174 118 Q156 108 140 122 Q144 144 164 144 Q178 140 174 118 Z" fill="#040a07" stroke="#42ffaa" stroke-width="4"/>
+    <circle cx="99" cy="129" r="5" fill="#7affc2"/>
+    <circle cx="157" cy="129" r="5" fill="#7affc2"/>
+    <path d="M128 134 L120 156 L136 156 Z" fill="#040a07" stroke="#42ffaa" stroke-width="3"/>
+    <path d="M96 174 L160 174 M98 192 L158 192 M110 174 L110 206 M128 174 L128 206 M146 174 L146 206" fill="none" stroke="#42ffaa" stroke-width="3.5"/>
+  </g>
+  <text x="640" y="388" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="108" font-weight="800" letter-spacing="14" fill="#ecfff6">CODED2K5</text>
+  <text x="640" y="452" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="30" letter-spacing="4" fill="#42ffaa">CODED ARMS — NATIVE CROSS-PLATFORM RUNTIME</text>
+  <text x="640" y="520" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="22" fill="#8de8bd">WINDOWS  •  WEB  •  ANDROID  •  REGION JIT  •  SMOOTH AIM</text>
+</svg>
