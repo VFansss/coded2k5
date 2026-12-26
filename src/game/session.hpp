@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contagion/contagion_state.hpp"
 #include "game_state.hpp"
 #include "kernel.hpp"
 
@@ -49,8 +50,11 @@ public:
     bool in_movie() const { return movie_left_ > 0; }
     bool in_gameplay() const;
     GameTitle title() const { return title_; }
-    Edition edition() const { return addresses_.edition; }
+    Edition edition() const {
+        return title_ == GameTitle::Contagion ? contagion_addresses_.edition : addresses_.edition;
+    }
     const Addresses& addresses() const { return addresses_; }
+    const contagion::Addresses& contagion_addresses() const { return contagion_addresses_; }
 
     psprecomp::Runtime& runtime() { return *runtime_; }
     pspweb::Kernel& kernel() { return *kernel_; }
@@ -61,6 +65,7 @@ private:
     Config config_;
     GameTitle title_ = GameTitle::Unknown;
     Addresses addresses_;
+    contagion::Addresses contagion_addresses_;
     bool translating_ = false;
     bool smooth_aim_ = true;
     int target_fps_ = 60;

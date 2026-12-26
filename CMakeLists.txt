@@ -50,6 +50,7 @@ target_link_libraries(coded2k5_jit PUBLIC psprecomp_core PRIVATE coded2k5_warnin
 add_library(coded2k5_game STATIC
     src/game/coded_arms.cpp
     src/game/contagion/contagion.cpp
+    src/game/contagion/contagion_state.cpp
     src/game/game_state.cpp
     src/game/save_summary.cpp
     src/game/session.cpp
@@ -141,6 +142,12 @@ if(CODED2K5_BUILD_TESTS)
         target_link_options(coded2k5_game_tests PRIVATE -static)
     endif()
     add_test(NAME game_state COMMAND coded2k5_game_tests)
+    add_executable(coded2k5_contagion_tests tests/test_contagion.cpp)
+    target_link_libraries(coded2k5_contagion_tests PRIVATE coded2k5_game coded2k5_warnings)
+    if(MINGW)
+        target_link_options(coded2k5_contagion_tests PRIVATE -static)
+    endif()
+    add_test(NAME contagion COMMAND coded2k5_contagion_tests)
     if(NOT EMSCRIPTEN)
         add_executable(coded2k5_jit_tests tests/test_region_jit.cpp)
         target_link_libraries(coded2k5_jit_tests PRIVATE coded2k5_jit ${CMAKE_DL_LIBS} coded2k5_warnings)

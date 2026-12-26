@@ -39,3 +39,8 @@
 - **Criteria:** Separate debug save directory so test/debug saves never mix with real player saves; headless autoplay mode capable of entering 3D levels, defeating enemies, clearing levels, and verifying progression.
 - **How:** Isolated `ms0_debug` root across Desktop (`--debug` / `CODED2K5_DEBUG=1`), Headless (`--debug 1`), Web (`?debug=1` / Extra Options checkbox -> `/coded2k5/ms0_debug`), and Android (Launcher switch -> `ms0_debug`). Headless `--autoplay 1 --debug-clear 1` navigates menus, enables Konami dev flags, aims/fires at enemies, clears levels, and advances across sectors (`src/headless/main.cpp`, `src/game/game_state.cpp`).
 - **Status:** Implemented and verified (`LV. 01/06` -> `LV. 02/06` progression verified headless).
+
+## Coded Arms: Contagion Support & Dual-Game Selection
+- **Criteria:** Support both *Coded Arms* (`ULES-00124` / `ULUS-10019`) and *Coded Arms: Contagion* (`ULES-00718` / `ULUS-10249`) with strictly separated game code in `src/game/`, allowing the player to load the two ISOs separately and choose which game to launch on Windows, Web, and Android.
+- **How:** Dedicated `src/game/contagion/` module (`contagion.{hpp,cpp}`, `contagion_state.{hpp,cpp}`) with VTimer HLE, `jkPsmfPlayer` HLE, `sceRtcGetAccumulativeTime`, and `patches/0022-io-clamp-read-to-file-size.patch`. Dual-game UI in `src/app/main.cpp` (`disc/` vs `disc_contagion/`), `web/` (two independent OPFS ISO slots with auto-routing by `DISC_ID`), and `android/` (two launcher cards passing `EXTRA_DISC_DIR`).
+- **Status:** Implemented, unit-tested (`tests/test_contagion.cpp`), and verified booting `ULES-00718` to Title & Profile menus with 3D graphics and ATRAC3+ music.

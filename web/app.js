@@ -5,10 +5,26 @@
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS_KEY = "coded2k5-settings";
-const OPFS_ISO_NAME = "coded2k5-disc.iso";
-const SUPPORTED_DISCS = ["ULES-00124", "ULUS-10019"];
+const GAMES = {
+  ca1: {
+    id: "ca1",
+    name: "Coded Arms",
+    opfsName: "coded2k5-disc.iso",
+    discIds: ["ULES-00124", "ULUS-10019"],
+    isoLabel: "Coded Arms ISO (ULES-00124 / ULUS-10019)",
+  },
+  ca2: {
+    id: "ca2",
+    name: "Coded Arms: Contagion",
+    opfsName: "coded2k5-contagion.iso",
+    discIds: ["ULES-00718", "ULUS-10249"],
+    isoLabel: "Coded Arms: Contagion ISO (ULES-00718 / ULUS-10249)",
+  },
+};
+const SUPPORTED_DISCS = [...GAMES.ca1.discIds, ...GAMES.ca2.discIds];
 
 const defaults = {
+  selectedGame: "ca1",
   rate: 60,
   smoothAim: true,
   invertY: false,
@@ -92,14 +108,66 @@ async function parseIso9660(file) {
   return entries;
 }
 
-let currentFile = null;
-let isoEntries = [];
+const gameSlots = {
+  ca1: { file: null, entries: [], discId: "" },
+  ca2: { file: null, entries: [], discId: "" },
+};
+let activeGame = GAMES[settings.selectedGame] ? settings.selectedGame : "ca1";
 let runtimeReady = false;
 let running = false;
 let inGameplay = false;
 let audioCtx = null;
 let audioNode = null;
 const musicPlayer = window.KssMusicPlayer ? new window.KssMusicPlayer() : null;
+
+function activeSlot() {
+  return gameSlots[activeGame];
+}
+
+function updateGameSwitcherUi() {
+  for (const key of ["ca1", "ca2"]) {
+    const tab = $(`game-tab-${key}`);
+    const badge = $(`game-badge-${key}`);
+    const slot = gameSlots[key];
+    if (tab) tab.setAttribute("aria-selected", String(key === activeGame));
+    if (badge) {
+      badge.textContent = slot.file ? (slot.discId || "Ready") : "No ISO";
+      badge.classList.toggle("is-ready", Boolean(slot.file));
+    }
+  }
+  const g = GAMES[activeGame];
+  const slot = activeSlot();
+  const label = $("iso-expected-label");
+  if (label) label.textContent = g.isoLabel;
+  if (!running && runtimeReady) {
+    if (slot.file) {
+      $("iso-status").textContent = `${slot.file.name} (${slot.discId || "PSP ISO"}) ready.`;
+      $("dropzone").classList.add("has-file");
+      $("step-drop").classList.add("is-done");
+      $("ready-archive").textContent = `${g.name}: ${slot.file.name} (${slot.discId || "PSP"})`;
+      $("btn-start").disabled = false;
+      $("play-reason").textContent = `Ready to launch ${g.name}.`;
+      setStageState("ready");
+      setStatus(`Ready (${g.name})`);
+    } else {
+      $("iso-status").textContent = "Nothing selected yet.";
+      $("dropzone").classList.remove("has-file");
+      $("step-drop").classList.remove("is-done");
+      $("btn-start").disabled = true;
+      $("play-reason").textContent = `Choose your legal ${g.name} ISO first.`;
+      setStageState("setup");
+      setStatus(`Select ${g.name} ISO`);
+    }
+  }
+}
+
+function setActiveGame(gameKey) {
+  if (!GAMES[gameKey] || running) return;
+  activeGame = gameKey;
+  settings.selectedGame = gameKey;
+  saveSettings();
+  updateGameSwitcherUi();
+}
 
 // ---- Touch & Physical Input State ----
 let touchButtons = 0;
@@ -137,7 +205,7 @@ function setStageState(state) {
   }
 }
 
-async function selectIso(file, saveToOpfs) {
+async function selectIso(file, saveToOpfs, forcedSlot = null) {
   try {
     setStatus("Inspecting ISO…");
     const entries = await parseIso9660(file);
@@ -147,27 +215,31 @@ async function selectIso(file, saveToOpfs) {
       const txt = new TextDecoder("ascii").decode(
         await file.slice(umd.lba * 2048, umd.lba * 2048 + Math.min(48, umd.size)).arrayBuffer()
       );
-      discId = txt.split("|")[0];
+      discId = txt.split("|")[0].trim();
     }
     if (!entries.some((e) => e.path === "PSP_GAME/SYSDIR/BOOT.BIN")) {
       throw new Error("BOOT.BIN not found inside this ISO.");
     }
-    if (discId && !SUPPORTED_DISCS.includes(discId)) {
-      log(`Warning: disc ID ${discId} (expected ULES-00124 or ULUS-10019)`);
+
+    // Auto-route ISO to the matching game slot by DISC_ID
+    let targetSlot = forcedSlot || activeGame;
+    if (GAMES.ca1.discIds.includes(discId)) targetSlot = "ca1";
+    else if (GAMES.ca2.discIds.includes(discId)) targetSlot = "ca2";
+    else if (discId && !SUPPORTED_DISCS.includes(discId)) {
+      log(`Warning: disc ID ${discId} (expected ULES-00124/ULUS-10019 or ULES-00718/ULUS-10249)`);
     }
-    currentFile = file;
-    isoEntries = entries;
-    $("iso-status").textContent = `${file.name} (${discId || "PSP ISO"}) ready.`;
-    $("dropzone").classList.add("has-file");
-    $("step-drop").classList.add("is-done");
-    $("btn-start").disabled = !runtimeReady;
-    $("play-reason").textContent = runtimeReady ? "Ready to jack in." : "Waiting for runtime…";
-    $("ready-archive").textContent = `${file.name} (${discId || "PSP"})`;
+
+    gameSlots[targetSlot] = { file, entries, discId };
+    if (!forcedSlot) {
+      activeGame = targetSlot;
+      settings.selectedGame = targetSlot;
+      saveSettings();
+    }
 
     if (saveToOpfs && navigator.storage?.getDirectory) {
       try {
         const root = await navigator.storage.getDirectory();
-        const handle = await root.getFileHandle(OPFS_ISO_NAME, { create: true });
+        const handle = await root.getFileHandle(GAMES[targetSlot].opfsName, { create: true });
         const writable = await handle.createWritable();
         await file.stream().pipeTo(writable);
         window.PageStorage?.protect();
@@ -176,7 +248,7 @@ async function selectIso(file, saveToOpfs) {
       }
     }
 
-    // Load WaveData.bin tracks into Soundtrack Player
+    // Load WaveData.bin tracks into Soundtrack Player (Coded Arms 1)
     const wave = entries.find((e) => e.path === "PSP_GAME/USRDIR/SOUND/WaveData.bin");
     if (wave && musicPlayer) {
       const tracks = await musicPlayer.loadFromIso(async (off, len) => {
@@ -191,8 +263,7 @@ async function selectIso(file, saveToOpfs) {
       }
     }
 
-    if (runtimeReady) setStageState("ready");
-    setStatus("Ready");
+    updateGameSwitcherUi();
   } catch (e) {
     setStatus(e.message, true);
     $("iso-status").textContent = e.message;
@@ -201,22 +272,34 @@ async function selectIso(file, saveToOpfs) {
 
 async function tryLoadCachedIso() {
   if (!navigator.storage?.getDirectory) return false;
+  let anyFound = false;
   try {
     const root = await navigator.storage.getDirectory();
-    const handle = await root.getFileHandle(OPFS_ISO_NAME);
-    const file = await handle.getFile();
-    if (file.size > 0) {
-      await selectIso(file, false);
-      return true;
+    for (const key of ["ca1", "ca2"]) {
+      try {
+        const handle = await root.getFileHandle(GAMES[key].opfsName);
+        const file = await handle.getFile();
+        if (file.size > 0) {
+          await selectIso(file, false, key);
+          anyFound = true;
+        }
+      } catch {}
     }
   } catch {}
-  return false;
+  if (!gameSlots[activeGame].file) {
+    if (gameSlots.ca1.file) activeGame = "ca1";
+    else if (gameSlots.ca2.file) activeGame = "ca2";
+  }
+  updateGameSwitcherUi();
+  return anyFound;
 }
 
 async function startGame() {
-  if (!currentFile || !runtimeReady || running) return;
+  const slot = activeSlot();
+  if (!slot.file || !runtimeReady || running) return;
+  const g = GAMES[activeGame];
   try {
-    setStatus("Starting Coded Arms…");
+    setStatus(`Starting ${g.name}…`);
     window.PageStorage?.protect();
     if (settings.startFs) {
       $("stage").requestFullscreen?.().catch(() => {});
@@ -231,20 +314,22 @@ async function startGame() {
 
     // Write BOOT.BIN and disc manifest
     Module.FS.mkdirTree("/disc/PSP_GAME/SYSDIR");
-    const bootEntry = isoEntries.find((e) => e.path === "PSP_GAME/SYSDIR/BOOT.BIN");
-    const bootBytes = new Uint8Array(await currentFile.slice(bootEntry.lba * 2048, bootEntry.lba * 2048 + bootEntry.size).arrayBuffer());
+    const bootEntry = slot.entries.find((e) => e.path === "PSP_GAME/SYSDIR/BOOT.BIN");
+    const bootBytes = new Uint8Array(await slot.file.slice(bootEntry.lba * 2048, bootEntry.lba * 2048 + bootEntry.size).arrayBuffer());
     Module.FS.writeFile("/disc/PSP_GAME/SYSDIR/BOOT.BIN", bootBytes);
 
-    const manifestLines = isoEntries.map((e) => `${e.path}\t${e.lba}\t${e.size}`).join("\n");
+    const manifestLines = slot.entries.map((e) => `${e.path}\t${e.lba}\t${e.size}`).join("\n");
     Module.FS.writeFile("/disc.manifest", manifestLines);
 
     // Register disc range reader for WebFS
+    const activeEntries = slot.entries;
+    const activeFile = slot.file;
     window.coded2k5ReadRange = async (relPath, offset, length) => {
-      const e = isoEntries.find((x) => x.path.toLowerCase() === relPath.toLowerCase());
+      const e = activeEntries.find((x) => x.path.toLowerCase() === relPath.toLowerCase());
       if (!e) return new Uint8Array(0);
       const start = e.lba * 2048 + offset;
       const end = Math.min(e.lba * 2048 + e.size, start + length);
-      return new Uint8Array(await currentFile.slice(start, end).arrayBuffer());
+      return new Uint8Array(await activeFile.slice(start, end).arrayBuffer());
     };
 
     // Start Web Audio worklet
@@ -469,10 +554,8 @@ window.Module = {
     runtimeReady = true;
     $("version-badge").textContent = ver;
     log(`coded2k5 ${ver} WebAssembly ready`);
-    tryLoadCachedIso().then((found) => {
-      if (!found) setStageState("setup");
-      $("btn-start").disabled = !currentFile;
-      setStatus(found ? "Ready" : "Select your Coded Arms ISO");
+    tryLoadCachedIso().then(() => {
+      updateGameSwitcherUi();
     });
   },
   onVblank(_cpuMs, _gpuMs, _flips, _rate, gameplayFlag) {
@@ -523,6 +606,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   $("portal-notice-close")?.addEventListener("click", () => { notice.hidden = true; });
 
+  // Dual-game selector tabs
+  $("game-tab-ca1")?.addEventListener("click", () => setActiveGame("ca1"));
+  $("game-tab-ca2")?.addEventListener("click", () => setActiveGame("ca2"));
+
   // Dropzone & ISO picker
   const dropzone = $("dropzone");
   const fileInput = $("file");
@@ -537,15 +624,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   fileInput?.addEventListener("change", () => {
     if (fileInput.files?.[0]) selectIso(fileInput.files[0], $("remember").checked);
+    fileInput.value = "";
   });
   $("btn-clear-iso")?.addEventListener("click", async () => {
     try {
       const root = await navigator.storage.getDirectory();
-      await root.removeEntry(OPFS_ISO_NAME);
+      await root.removeEntry(GAMES[activeGame].opfsName);
     } catch {}
-    currentFile = null;
-    isoEntries = [];
-    setStageState("setup");
+    gameSlots[activeGame] = { file: null, entries: [], discId: "" };
+    updateGameSwitcherUi();
   });
 
   $("btn-start")?.addEventListener("click", startGame);

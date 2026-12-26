@@ -12,18 +12,17 @@ namespace coded2k5 {
 namespace {
 
 namespace fs = std::filesystem;
-constexpr const char* kDiscIdEu = "ULES-00124";
-constexpr const char* kDiscIdUs = "ULUS-10019";
 constexpr std::streamoff kSector = 2048;
 
-bool is_supported_disc(const std::string& id) {
-    return id == kDiscIdEu || id == kDiscIdUs;
+GameTitle title_for_disc_id(const std::string& id) {
+    if (id == "ULES-00124" || id == "ULUS-10019") return GameTitle::CodedArms;
+    if (id == "ULES-00718" || id == "ULUS-10249") return GameTitle::Contagion;
+    return GameTitle::Unknown;
 }
 
 }  // namespace
 
 std::string disc_id(const fs::path& iso) {
-    // The ID is repeated in the volume descriptor, in the area reserved for applications.
     std::ifstream in(iso, std::ios::binary);
     std::array<char, 2048> volume{};
     in.seekg(16 * kSector);
@@ -33,20 +32,42 @@ std::string disc_id(const fs::path& iso) {
     return id ? text : std::string{};
 }
 
-bool has_game(const fs::path& folder) {
+GameTitle iso_title(const fs::path& iso) {
+    return title_for_disc_id(disc_id(iso));
+}
+
+bool has_coded_arms(const fs::path& folder) {
     std::error_code ignored;
     return fs::is_regular_file(folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN", ignored) &&
            fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "MAIN.ARC", ignored);
 }
 
-bool import_iso(const fs::path& iso, const fs::path& folder, std::string& error) {
+bool has_contagion(const fs::path& folder) {
+    std::error_code ignored;
+    return fs::is_regular_file(folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN", ignored) &&
+           fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "LANGUAGE" / "ENGLISH.TBL", ignored);
+}
+
+bool has_game(const fs::path& folder) {
+    return has_coded_arms(folder) || has_contagion(folder);
+}
+
+bool import_iso(const fs::path& iso, const fs::path& folder, std::string& error, GameTitle expected) {
     const std::string id = disc_id(iso);
     if (id.empty()) {
         error = "This file is not the image of a PSP disc.";
         return false;
     }
-    if (!is_supported_disc(id)) {
-        error = "This is the disc " + id + ". coded2k5 needs Coded Arms (ULES-00124 Europe or ULUS-10019 USA).";
+    const GameTitle detected = title_for_disc_id(id);
+    if (detected == GameTitle::Unknown) {
+        error = "This is the disc " + id +
+                ". coded2k5 supports Coded Arms (ULES-00124 / ULUS-10019) and Coded Arms: Contagion (ULES-00718 / ULUS-10249).";
+        return false;
+    }
+    if (expected != GameTitle::Unknown && detected != expected) {
+        error = (expected == GameTitle::CodedArms)
+                    ? "This ISO is Coded Arms: Contagion (" + id + "). Please select a Coded Arms (2005) ISO for this slot."
+                    : "This ISO is Coded Arms (" + id + "). Please select a Coded Arms: Contagion (2007) ISO for this slot.";
         return false;
     }
     std::error_code ignored;
@@ -55,15 +76,17 @@ bool import_iso(const fs::path& iso, const fs::path& folder, std::string& error)
         error = "The disc image could not be copied. It may be damaged, or the drive may be full.";
         return false;
     }
-    return has_game(folder);
+    return detected == GameTitle::CodedArms ? has_coded_arms(folder) : has_contagion(folder);
 }
 
-fs::path find_iso(const fs::path& folder) {
+fs::path find_iso(const fs::path& folder, GameTitle preferred) {
     std::error_code error;
     for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
         std::string extension = it->path().extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (extension == ".iso" && is_supported_disc(disc_id(it->path()))) return it->path();
+        if (extension != ".iso") continue;
+        const GameTitle t = iso_title(it->path());
+        if (t != GameTitle::Unknown && (preferred == GameTitle::Unknown || t == preferred)) return it->path();
     }
     return {};
 }

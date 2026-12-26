@@ -9,7 +9,7 @@ function parseCodedArmsSfo(bytes) {
   const dataTable = view.getUint32(12, true);
   const count = view.getUint32(16, true);
   const dec = new TextDecoder("utf-8");
-  const out = { title: "", detail: "" };
+  const out = { title: "", detail: "", savedataDirectory: "", gameTitle: "" };
   for (let i = 0; i < count; i++) {
     const off = 20 + i * 16;
     if (off + 16 > bytes.length) break;
@@ -27,6 +27,8 @@ function parseCodedArmsSfo(bytes) {
       const val = dec.decode(bytes.subarray(dataTable + dOff, vEnd)).trim();
       if (key === "SAVEDATA_TITLE") out.title = val;
       if (key === "SAVEDATA_DETAIL") out.detail = val;
+      if (key === "SAVEDATA_DIRECTORY") out.savedataDirectory = val;
+      if (key === "TITLE") out.gameTitle = val;
     }
   }
   return out;
@@ -46,9 +48,13 @@ function summarizeCodedArmsSave(sfoBytes, dataBytes) {
     if (!location) location = line;
     else if (location.endsWith(":")) location += " " + line;
   }
+  const dir = sfo?.savedataDirectory || "";
+  const isContagion = dir.startsWith("ULES00718") || dir.startsWith("ULUS10249") ||
+                      /contagion/i.test(sfo?.gameTitle || "");
   return {
-    playerName: sfo?.title || "NewData",
-    location: location || "Coded Arms Save",
+    game: isContagion ? "Coded Arms: Contagion" : "Coded Arms",
+    playerName: sfo?.title || (isContagion ? "Agent" : "NewData"),
+    location: location || (isContagion ? "Contagion Profile" : "Coded Arms Save"),
     filesDecoded,
     jackInTime,
     sizeBytes: dataBytes?.length || 0,

@@ -58,7 +58,11 @@ Session::Session(const Config& config)
     g_active_title = title_;
     const auto imports = elf.scan_imports(rt.memory(), *module);
 
-    addresses_ = detect_edition(rt.memory());
+    if (title_ == GameTitle::Contagion) {
+        contagion_addresses_ = contagion::detect_edition(rt.memory());
+    } else {
+        addresses_ = detect_edition(rt.memory());
+    }
 
     std::uint32_t start = ~0u;
     std::uint32_t end = 0;
@@ -101,19 +105,37 @@ void Session::set_jit(bool on) {
 }
 
 bool Session::in_gameplay() const {
+    if (title_ == GameTitle::Contagion) {
+        return contagion::player_in_control(runtime_->memory(), contagion_addresses_);
+    }
     std::uint32_t player = 0u;
     return player_in_control(runtime_->memory(), addresses_, player);
 }
 
 void Session::set_pad(const Pad& pad) {
+    std::uint32_t buttons = pad.buttons;
     if (smooth_aim_ && (pad.aim_dx != 0.0f || pad.aim_dy != 0.0f)) {
-        apply_smooth_aim(runtime_->memory(), addresses_, pad.aim_dx, pad.aim_dy, pad.invert_y);
+        if (title_ == GameTitle::Contagion) {
+            if (!contagion::apply_smooth_aim(runtime_->memory(), contagion_addresses_, pad.aim_dx, pad.aim_dy,
+                                             pad.invert_y)) {
+                constexpr float kDeadzone = 0.008f;
+                const float dy = pad.invert_y ? -pad.aim_dy : pad.aim_dy;
+                if (pad.aim_dx > kDeadzone) buttons |= pspweb::pad::kSquare;
+                else if (pad.aim_dx < -kDeadzone) buttons |= pspweb::pad::kCircle;
+                if (dy < -kDeadzone) buttons |= pspweb::pad::kTriangle;
+                else if (dy > kDeadzone) buttons |= pspweb::pad::kCross;
+            }
+        } else {
+            apply_smooth_aim(runtime_->memory(), addresses_, pad.aim_dx, pad.aim_dy, pad.invert_y);
+        }
     }
-    kernel_->set_pad(pad.buttons, pad.x, pad.y);
+    kernel_->set_pad(buttons, pad.x, pad.y);
 }
 
 bool Session::frame(double budget_ms) {
-    apply_frame_rate(runtime_->memory(), addresses_, target_fps_);
+    if (title_ == GameTitle::CodedArms) {
+        apply_frame_rate(runtime_->memory(), addresses_, target_fps_);
+    }
     const bool alive = kernel_->frame(budget_ms);
     constexpr int kMoviePause = 30;
     const bool got_pic = (title_ == GameTitle::Contagion) ? contagion::take_movie_picture() : take_movie_picture();

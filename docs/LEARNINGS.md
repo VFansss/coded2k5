@@ -59,3 +59,11 @@ Hard-won lessons and architectural decisions for **coded2k5** (*Coded Arms*, PSP
 - Archives: `MAIN.ARC`, `DG.ARC`, `CASTEST.ARC` (magic `KCEO`)
 - Sound banks: `WaveData.bin`, `SeData.bin`, `TrSeData.bin` (magic `KSS `)
 - Movies: `opening.pmf`, `entry.pmf`, `ending.pmf`, `sector00.pmf`, `sector01.pmf` (magic `PSMF`)
+
+### 8. *Coded Arms: Contagion* (`ULES-00718`, UE2/2.5 `CA2`) architecture & HLE (**Reusable**)
+- **Finding:** *Coded Arms: Contagion* is built on Unreal Engine 2 / 2.5 (Creat Studios) with FMOD + ATRAC3+ (`A_MENU_1.AT3`). Its `BOOT.BIN` is a single unencrypted relocatable PRX ELF (`module->name == "CA2"`, `memsz=0x4B2180`, `.text=0x375FEC`, entry `0x08B79F10`, no code overlays — compatible with the MIT Region JIT).
+- **Critical fixes:**
+  1. **Whole-file read clamp (`patches/0022-io-clamp-read-to-file-size.patch`):** Contagion calls `sceIoRead(fd, dst, 0x10000000)` to read until EOF. Without clamping `to_read` to the remaining file size before `raw_pointer()`, `hell2k`'s `io.cpp` rejected the read with `BADF`, causing `STARTUP ERROR: Error code: 50`. (`web_read` already clamped to `file.size - position`.)
+  2. **VTimer HLE (`src/game/contagion/contagion.cpp`):** UE2's `appSeconds()` relies on PSP VTimers (`sceKernelCreate/Delete/Start/Stop/Set/GetVTimer*`) and `sceRtcGetAccumulativeTime`. Implementing them over `kernel().clock_us()` gives native delta-time 60 FPS pacing at 1.0× speed.
+  3. **`jkPsmfPlayer` (`PSMF_JK.PRX`):** Returning `0x80000001` from `jkPsmfPlayer::0x235D8787` cleanly skips `KONAMI.PMF` straight to the Title Screen without hanging on `_DiskStateOut`.
+  4. **Code separation:** Keeping Contagion isolated in `src/game/contagion/` prevented Coded Arms 1's `sleep_before_read` workaround from stalling Contagion's boot.

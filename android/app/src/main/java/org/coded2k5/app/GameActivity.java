@@ -15,6 +15,8 @@ import org.libsdl.app.SDLActivity;
 import java.io.File;
 
 public final class GameActivity extends SDLActivity {
+    public static final String EXTRA_DISC_DIR = "disc_dir";
+
     public static native void nativeSetPaths(String disc, String ms);
     public static native void nativeSetTouchPad(int buttons, int lx, int ly, float aimDx, float aimDy);
     public static native boolean nativeInGameplay();
@@ -46,7 +48,9 @@ public final class GameActivity extends SDLActivity {
         var prefs = getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
         boolean debugMode = prefs.getBoolean("debug_mode", false);
         fps60 = prefs.getBoolean("fps60", true);
-        File disc = new File(getFilesDir(), "disc");
+        String discDirName = getIntent().getStringExtra(EXTRA_DISC_DIR);
+        if (discDirName == null || discDirName.isEmpty()) discDirName = "disc";
+        File disc = new File(getFilesDir(), discDirName);
         File ms = new File(getFilesDir(), debugMode ? "ms0_debug" : "ms0");
         //noinspection ResultOfMethodCallIgnored
         ms.mkdirs();

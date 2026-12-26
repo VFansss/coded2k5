@@ -29,10 +29,13 @@ import java.util.concurrent.Executors;
  * Header, Play / ISO setup card, Settings (60 FPS preselected + Smooth Aim), Memory Card, About.
  */
 public final class LauncherActivity extends Activity {
-    private static final int REQ_PICK_ISO = 1001;
+    private static final int REQ_PICK_CA1 = 1001;
+    private static final int REQ_PICK_CA2 = 1002;
 
-    private Button playBtn;
-    private TextView statusText;
+    private Button playCa1Btn;
+    private TextView statusCa1Text;
+    private Button playCa2Btn;
+    private TextView statusCa2Text;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,12 +50,18 @@ public final class LauncherActivity extends Activity {
         refreshState();
     }
 
-    private File discDir() {
-        return new File(getFilesDir(), "disc");
+    private File discDir(String dirName) {
+        return new File(getFilesDir(), dirName);
     }
 
-    private boolean hasGame() {
-        return new File(discDir(), "PSP_GAME/SYSDIR/BOOT.BIN").isFile();
+    private boolean hasGame(String dirName) {
+        return new File(discDir(dirName), "PSP_GAME/SYSDIR/BOOT.BIN").isFile();
+    }
+
+    private void launchGame(String dirName) {
+        Intent intent = new Intent(this, GameActivity.class);
+        intent.putExtra(GameActivity.EXTRA_DISC_DIR, dirName);
+        startActivity(intent);
     }
 
     private void buildUi() {
@@ -74,29 +83,51 @@ public final class LauncherActivity extends Activity {
         LinearLayout titles = Look.column(this);
         titles.setPadding(Look.dp(this, 12), 0, 0, 0);
         titles.addView(Look.text(this, "CODED2K5", 22, Look.TEXT, true));
-        titles.addView(Look.text(this, "CODED ARMS  //  " + BuildConfig.VERSION_NAME, 12, Look.ACCENT, false));
+        titles.addView(Look.text(this, "CODED ARMS & CONTAGION  //  " + BuildConfig.VERSION_NAME, 12, Look.ACCENT, false));
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
 
-        // Game Card
-        LinearLayout card = Look.column(this);
         int cp = Look.dp(this, 16);
-        card.setPadding(cp, cp, cp, cp);
-        card.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
-        statusText = Look.text(this, "", 14, Look.TEXT_2, false);
-        card.addView(statusText);
 
-        playBtn = makeButton("PLAY CODED ARMS", Look.ACCENT, Look.ACCENT_INK);
-        playBtn.setOnClickListener(v -> {
-            if (hasGame()) startActivity(new Intent(this, GameActivity.class));
-            else pickIso();
+        // Card 1: Coded Arms (2005)
+        LinearLayout card1 = Look.column(this);
+        card1.setPadding(cp, cp, cp, cp);
+        card1.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
+        card1.addView(Look.text(this, "Coded Arms (2005)", 16, Look.TEXT, true));
+        statusCa1Text = Look.text(this, "", 13, Look.TEXT_2, false);
+        Look.add(card1, statusCa1Text, 4);
+
+        playCa1Btn = makeButton("PLAY CODED ARMS", Look.ACCENT, Look.ACCENT_INK);
+        playCa1Btn.setOnClickListener(v -> {
+            if (hasGame("disc")) launchGame("disc");
+            else pickIso(REQ_PICK_CA1);
         });
-        Look.add(card, playBtn, 12);
+        Look.add(card1, playCa1Btn, 10);
 
-        Button importBtn = makeButton("Choose Coded Arms ISO", Look.PANEL_ALT, Look.TEXT);
-        importBtn.setOnClickListener(v -> pickIso());
-        Look.add(card, importBtn, 8);
-        Look.add(root, card, 16);
+        Button importCa1Btn = makeButton("Choose Coded Arms ISO (ULES-00124 / ULUS-10019)", Look.PANEL_ALT, Look.TEXT);
+        importCa1Btn.setOnClickListener(v -> pickIso(REQ_PICK_CA1));
+        Look.add(card1, importCa1Btn, 8);
+        Look.add(root, card1, 14);
+
+        // Card 2: Coded Arms: Contagion (2007)
+        LinearLayout card2 = Look.column(this);
+        card2.setPadding(cp, cp, cp, cp);
+        card2.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
+        card2.addView(Look.text(this, "Coded Arms: Contagion (2007)", 16, Look.TEXT, true));
+        statusCa2Text = Look.text(this, "", 13, Look.TEXT_2, false);
+        Look.add(card2, statusCa2Text, 4);
+
+        playCa2Btn = makeButton("PLAY CONTAGION", Look.ACCENT, Look.ACCENT_INK);
+        playCa2Btn.setOnClickListener(v -> {
+            if (hasGame("disc_contagion")) launchGame("disc_contagion");
+            else pickIso(REQ_PICK_CA2);
+        });
+        Look.add(card2, playCa2Btn, 10);
+
+        Button importCa2Btn = makeButton("Choose Contagion ISO (ULES-00718 / ULUS-10249)", Look.PANEL_ALT, Look.TEXT);
+        importCa2Btn.setOnClickListener(v -> pickIso(REQ_PICK_CA2));
+        Look.add(card2, importCa2Btn, 8);
+        Look.add(root, card2, 14);
 
         // Settings Card (60 FPS preselected + Smooth Aim)
         LinearLayout optCard = Look.column(this);
@@ -128,7 +159,7 @@ public final class LauncherActivity extends Activity {
 
         // About
         Look.add(root, Look.text(this,
-                "0 bytes of game data included. Supply your own legal Coded Arms (ULES-00124) ISO. AGPL-3.0-only.",
+                "0 bytes of game data included. Supply your own legal Coded Arms or Contagion PSP ISOs. AGPL-3.0-only.",
                 12, Look.MUTED, false), 16);
 
         scroll.addView(root);
@@ -156,30 +187,41 @@ public final class LauncherActivity extends Activity {
     }
 
     private void refreshState() {
-        boolean ready = hasGame();
-        playBtn.setText(ready ? "PLAY CODED ARMS" : "SELECT ISO TO BEGIN");
-        statusText.setText(ready
-                ? "Coded Arms ISO installed locally. Ready for ARM64 Region JIT."
-                : "No ISO imported yet. Choose your legal Coded Arms PSP ISO.");
+        boolean ready1 = hasGame("disc");
+        playCa1Btn.setText(ready1 ? "PLAY CODED ARMS" : "SELECT CODED ARMS ISO");
+        statusCa1Text.setText(ready1
+                ? "ISO installed locally. Ready for ARM64 Region JIT."
+                : "No ISO imported yet (ULES-00124 / ULUS-10019).");
+
+        boolean ready2 = hasGame("disc_contagion");
+        playCa2Btn.setText(ready2 ? "PLAY CONTAGION" : "SELECT CONTAGION ISO");
+        statusCa2Text.setText(ready2
+                ? "ISO installed locally. Ready for ARM64 Region JIT."
+                : "No ISO imported yet (ULES-00718 / ULUS-10249).");
     }
 
-    private void pickIso() {
+    private void pickIso(int reqCode) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        startActivityForResult(intent, REQ_PICK_ISO);
+        startActivityForResult(intent, reqCode);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_PICK_ISO || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if ((requestCode != REQ_PICK_CA1 && requestCode != REQ_PICK_CA2)
+                || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final boolean isContagion = requestCode == REQ_PICK_CA2;
+        final String dirName = isContagion ? "disc_contagion" : "disc";
+        final Button btn = isContagion ? playCa2Btn : playCa1Btn;
+        final TextView status = isContagion ? statusCa2Text : statusCa1Text;
         Uri uri = data.getData();
-        statusText.setText("Importing ISO…");
-        playBtn.setEnabled(false);
+        status.setText("Importing ISO…");
+        btn.setEnabled(false);
         Executors.newSingleThreadExecutor().execute(() -> {
-            File tmp = new File(getCacheDir(), "import.iso");
-            File target = discDir();
+            File tmp = new File(getCacheDir(), isContagion ? "import_ca2.iso" : "import_ca1.iso");
+            File target = discDir(dirName);
             try (InputStream in = getContentResolver().openInputStream(uri);
                  FileOutputStream out = new FileOutputStream(tmp)) {
                 if (in == null) throw new IllegalStateException("Cannot open selected file");
@@ -190,14 +232,15 @@ public final class LauncherActivity extends Activity {
                     IsoExtractor.extract(ch, target, null);
                 }
                 runOnUiThread(() -> {
-                    playBtn.setEnabled(true);
+                    btn.setEnabled(true);
                     refreshState();
-                    Toast.makeText(this, "ISO imported!", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, isContagion ? "Contagion ISO imported!" : "Coded Arms ISO imported!",
+                            Toast.LENGTH_SHORT).show();
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    playBtn.setEnabled(true);
-                    statusText.setText("Import failed: " + e.getMessage());
+                    btn.setEnabled(true);
+                    status.setText("Import failed: " + e.getMessage());
                 });
             } finally {
                 //noinspection ResultOfMethodCallIgnored

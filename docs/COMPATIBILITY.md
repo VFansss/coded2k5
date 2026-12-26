@@ -18,3 +18,16 @@ Tested edition: **Coded Arms (Europe) (`ULES-00124`, v1.00)**.
 | E2EE Save Sync | Configured | Configured | Configured | Registered via `relay-save-now` PR #1 |
 | Soundtrack Player | Core decoder implemented | Implemented (Web Audio) | Core decoder implemented | Clean-room Sony VAG ADPCM from player's `WaveData.bin` |
 | Ad-hoc Multiplayer | Missing | Missing | Missing | Reports WLAN switch off; async multiplayer proposed in `docs/ASYNC_MULTIPLAYER.md` |
+
+## Coded Arms: Contagion (`ULES-00718` Europe / `ULUS-10249` USA)
+
+Tested edition: **Coded Arms: Contagion (Europe) (`ULES-00718`, v1.00)** — UE2/2.5 port (`CA2`), cleanly separated in `src/game/contagion/`.
+
+| Area | Windows | Web | Android | Notes |
+| --- | --- | --- | --- | --- |
+| Dual-Game Launcher | Implemented (`show_dual_launcher` + `--game`) | Implemented (Dual OPFS ISO slots) | Implemented (Dual Launcher cards) | Load CA1 and Contagion ISOs separately and pick which title to play |
+| Boot & Language Select | Played (headless verified) | Built & verified | Built & verified | 3D background, flags, FMOD + `A_MENU_1.AT3` ATRAC3+ music (`sound=32767`) |
+| Title & Profile Menus | Played (headless verified) | Built & verified | Built & verified | `CODED ARMS: CONTAGION` Title Screen, `Create Profile` / `Load Profile` / `Delete Data` / `View Credits` |
+| Intro Movies (`PSMF_JK.PRX`) | Skipped cleanly | Skipped cleanly | Skipped cleanly | `jkPsmfPlayer` HLE (`src/game/contagion/contagion.cpp`) skips `KONAMI.PMF` straight to Title |
+| 60 FPS Timing | Native UE2 DeltaTime | Native UE2 DeltaTime | Native UE2 DeltaTime | Driven by PSP VTimer HLE (`sceKernel*VTimer*`) at authentic 1.0× speed |
+| Smooth Aim | Analog-to-look mapping | Analog-to-look mapping | Analog-to-look mapping | Isolated in `src/game/contagion/contagion_state.cpp`; direct camera hook tracked in `docs/BACKLOG.md` |

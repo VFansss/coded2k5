@@ -38,6 +38,7 @@ struct Options {
     fs::path disc;
     fs::path data;
     fs::path iso;
+    std::string game;  // "", "ca1", "contagion"
     coded2k5::Screen::Options screen;
     int frames = 0;
     int target_fps = 60;
@@ -59,6 +60,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         const char* val = argv[i];
         if (flag == "--disc") o.disc = from_utf8(val);
         else if (flag == "--data") o.data = from_utf8(val);
+        else if (flag == "--game") o.game = val;
         else if (flag == "--frames") o.frames = std::atoi(val);
         else if (flag == "--fps") o.target_fps = std::atoi(val);
         else if (flag == "--scale") o.screen.scale = std::atoi(val);
@@ -71,7 +73,7 @@ bool parse_args(int argc, char** argv, Options& o) {
 }
 
 #if !defined(__ANDROID__)
-bool ask_for_iso(SDL_Window* window, const fs::path& disc) {
+bool ask_for_iso(SDL_Window* window, const fs::path& disc, coded2k5::GameTitle expected = coded2k5::GameTitle::Unknown) {
     static std::string chosen;
     static std::atomic<bool> answered{false};
     answered = false;
@@ -97,11 +99,150 @@ bool ask_for_iso(SDL_Window* window, const fs::path& disc) {
     }
     if (chosen.empty()) return false;
     std::string err;
-    if (!coded2k5::import_iso(from_utf8(chosen.c_str()), disc, err)) {
+    if (!coded2k5::import_iso(from_utf8(chosen.c_str()), disc, err, expected)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "coded2k5", err.c_str(), window);
         return false;
     }
     return true;
+}
+
+// Dual-game selector window for Windows/Linux/macOS: load CA1 and Contagion ISOs separately and pick which to play.
+fs::path show_dual_launcher(const fs::path& disc_ca1, const fs::path& disc_ca2, bool debug_mode) {
+    constexpr int kW = 760;
+    constexpr int kH = 420;
+    SDL_Window* win = SDL_CreateWindow(
+        debug_mode ? "coded2k5 — Select Game [DEBUG]" : "coded2k5 — Select Game",
+        kW, kH, 0);
+    if (!win) return {};
+    SDL_Renderer* ren = SDL_CreateRenderer(win, nullptr);
+    if (!ren) {
+        SDL_DestroyWindow(win);
+        return {};
+    }
+
+    auto point_in = [](float x, float y, const SDL_FRect& r) {
+        return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+    };
+
+    const SDL_FRect card1{36, 96, 326, 250};
+    const SDL_FRect card2{398, 96, 326, 250};
+    const SDL_FRect play1{56, 232, 286, 42};
+    const SDL_FRect load1{56, 286, 286, 40};
+    const SDL_FRect play2{418, 232, 286, 42};
+    const SDL_FRect load2{418, 286, 286, 40};
+
+    std::string status = "Load your PSP ISOs separately or drag & drop an ISO here.";
+    fs::path chosen_disc;
+    bool open = true;
+
+    while (open) {
+        const bool ready1 = coded2k5::has_coded_arms(disc_ca1);
+        const bool ready2 = coded2k5::has_contagion(disc_ca2);
+
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_QUIT) {
+                open = false;
+            } else if (ev.type == SDL_EVENT_KEY_DOWN) {
+                if (ev.key.scancode == SDL_SCANCODE_ESCAPE) open = false;
+                else if (ev.key.scancode == SDL_SCANCODE_1 && ready1) { chosen_disc = disc_ca1; open = false; }
+                else if (ev.key.scancode == SDL_SCANCODE_2 && ready2) { chosen_disc = disc_ca2; open = false; }
+            } else if (ev.type == SDL_EVENT_DROP_FILE && ev.drop.data) {
+                const fs::path dropped = from_utf8(ev.drop.data);
+                const auto title = coded2k5::iso_title(dropped);
+                std::string err;
+                if (title == coded2k5::GameTitle::CodedArms) {
+                    status = coded2k5::import_iso(dropped, disc_ca1, err, title)
+                                 ? "Imported Coded Arms ISO."
+                                 : err;
+                } else if (title == coded2k5::GameTitle::Contagion) {
+                    status = coded2k5::import_iso(dropped, disc_ca2, err, title)
+                                 ? "Imported Coded Arms: Contagion ISO."
+                                 : err;
+                } else {
+                    status = "Unsupported ISO. Expected Coded Arms (ULES-00124/ULUS-10019) or Contagion (ULES-00718/ULUS-10249).";
+                }
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                const float mx = ev.button.x;
+                const float my = ev.button.y;
+                if (ready1 && point_in(mx, my, play1)) {
+                    chosen_disc = disc_ca1;
+                    open = false;
+                } else if (ready2 && point_in(mx, my, play2)) {
+                    chosen_disc = disc_ca2;
+                    open = false;
+                } else if (point_in(mx, my, load1)) {
+                    if (ask_for_iso(win, disc_ca1, coded2k5::GameTitle::CodedArms))
+                        status = "Imported Coded Arms ISO.";
+                } else if (point_in(mx, my, load2)) {
+                    if (ask_for_iso(win, disc_ca2, coded2k5::GameTitle::Contagion))
+                        status = "Imported Coded Arms: Contagion ISO.";
+                }
+            }
+        }
+
+        // Background
+        SDL_SetRenderDrawColor(ren, 10, 14, 22, 255);
+        SDL_RenderClear(ren);
+
+        // Header
+        SDL_SetRenderScale(ren, 2.0f, 2.0f);
+        SDL_SetRenderDrawColor(ren, 84, 226, 255, 255);
+        SDL_RenderDebugText(ren, 18.0f, 14.0f, "CODED2K5 // GAME LAUNCHER");
+        SDL_SetRenderScale(ren, 1.0f, 1.0f);
+        SDL_SetRenderDrawColor(ren, 140, 175, 195, 255);
+        SDL_RenderDebugText(ren, 36.0f, 64.0f, "Choose which PSP title to launch (keys 1 / 2 or click). Each ISO is stored separately.");
+
+        auto draw_card = [&](const SDL_FRect& card, const SDL_FRect& play_btn, const SDL_FRect& load_btn,
+                             const char* title, const char* subtitle, bool ready, Uint8 r, Uint8 g, Uint8 b) {
+            SDL_SetRenderDrawColor(ren, 18, 25, 38, 255);
+            SDL_RenderFillRect(ren, &card);
+            SDL_SetRenderDrawColor(ren, r, g, b, ready ? 220 : 90);
+            SDL_RenderRect(ren, &card);
+
+            SDL_SetRenderScale(ren, 1.5f, 1.5f);
+            SDL_SetRenderDrawColor(ren, 235, 246, 255, 255);
+            SDL_RenderDebugText(ren, (card.x + 18.0f) / 1.5f, (card.y + 20.0f) / 1.5f, title);
+            SDL_SetRenderScale(ren, 1.0f, 1.0f);
+
+            SDL_SetRenderDrawColor(ren, 145, 170, 190, 255);
+            SDL_RenderDebugText(ren, card.x + 18.0f, card.y + 58.0f, subtitle);
+            SDL_SetRenderDrawColor(ren, ready ? 80 : 210, ready ? 235 : 150, ready ? 160 : 80, 255);
+            SDL_RenderDebugText(ren, card.x + 18.0f, card.y + 92.0f,
+                                ready ? "STATUS: ISO LOADED (READY)" : "STATUS: NO ISO LOADED");
+
+            // Play button
+            SDL_SetRenderDrawColor(ren, ready ? r / 3 : 28, ready ? g / 3 : 32, ready ? b / 3 : 42, 255);
+            SDL_RenderFillRect(ren, &play_btn);
+            SDL_SetRenderDrawColor(ren, ready ? r : 80, ready ? g : 90, ready ? b : 105, 255);
+            SDL_RenderRect(ren, &play_btn);
+            SDL_SetRenderDrawColor(ren, ready ? 245 : 115, ready ? 250 : 125, ready ? 255 : 135, 255);
+            SDL_RenderDebugText(ren, play_btn.x + 104.0f, play_btn.y + 17.0f, ready ? "[ PLAY ]" : "LOAD ISO FIRST");
+
+            // Load ISO button
+            SDL_SetRenderDrawColor(ren, 24, 34, 48, 255);
+            SDL_RenderFillRect(ren, &load_btn);
+            SDL_SetRenderDrawColor(ren, 110, 145, 175, 200);
+            SDL_RenderRect(ren, &load_btn);
+            SDL_SetRenderDrawColor(ren, 210, 230, 245, 255);
+            SDL_RenderDebugText(ren, load_btn.x + 86.0f, load_btn.y + 16.0f,
+                                ready ? "REPLACE ISO..." : "LOAD ISO FILE...");
+        };
+
+        draw_card(card1, play1, load1, "1. CODED ARMS", "2005 | ULES-00124 / ULUS-10019", ready1, 0, 212, 255);
+        draw_card(card2, play2, load2, "2. CONTAGION", "2007 | ULES-00718 / ULUS-10249", ready2, 255, 108, 64);
+
+        // Status footer
+        SDL_SetRenderDrawColor(ren, 160, 190, 210, 255);
+        SDL_RenderDebugText(ren, 36.0f, 376.0f, status.c_str());
+
+        SDL_RenderPresent(ren);
+        SDL_Delay(16);
+    }
+
+    SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    return chosen_disc;
 }
 #endif
 
@@ -228,7 +369,7 @@ int main(int argc, char** argv) {
 #endif
     Options opt;
     if (!parse_args(argc, argv, opt)) {
-        std::cerr << "usage: coded2k5 [--disc dir] [--data dir] [--fps 60|30] [--scale 0..4] [--software] [--skip-intro]\n";
+        std::cerr << "usage: coded2k5 [--game ca1|contagion] [--disc dir] [--data dir] [--fps 60|30] [--scale 0..4] [--software] [--skip-intro]\n";
         return 2;
     }
 
@@ -245,7 +386,9 @@ int main(int argc, char** argv) {
     char* pref = SDL_GetPrefPath("coded2k5", "coded2k5");
     fs::path data_root = opt.data.empty() ? (pref ? from_utf8(pref) : fs::current_path() / "data") : opt.data;
     SDL_free(pref);
-    fs::path disc = opt.disc.empty() ? data_root / "disc" : opt.disc;
+    fs::path disc_ca1 = data_root / "disc";
+    fs::path disc_ca2 = data_root / "disc_contagion";
+    fs::path disc = opt.disc;
     fs::path memstick = data_root / "ms0";
     fs::path settings_file = data_root / "settings.ini";
 #endif
@@ -268,6 +411,12 @@ int main(int argc, char** argv) {
 
     if (!opt.iso.empty()) {
         std::string err;
+#ifndef __ANDROID__
+        if (disc.empty()) {
+            const auto title = coded2k5::iso_title(opt.iso);
+            disc = (title == coded2k5::GameTitle::Contagion) ? disc_ca2 : disc_ca1;
+        }
+#endif
         if (!coded2k5::import_iso(opt.iso, disc, err)) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "coded2k5", err.c_str(), nullptr);
             SDL_Quit();
@@ -275,20 +424,46 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (!coded2k5::has_game(disc)) {
 #ifndef __ANDROID__
-        if (const auto local = coded2k5::find_iso(fs::current_path()); !local.empty()) {
-            std::string err;
-            coded2k5::import_iso(local, disc, err);
-        }
-        if (!coded2k5::has_game(disc)) {
-            SDL_Window* prompt = SDL_CreateWindow("coded2k5 — Select Coded Arms ISO", 640, 360, 0);
-            const bool ok = ask_for_iso(prompt, disc);
-            SDL_DestroyWindow(prompt);
-            if (!ok || !coded2k5::has_game(disc)) {
+    if (disc.empty()) {
+        if (opt.game == "ca1" || opt.game == "coded-arms") {
+            disc = disc_ca1;
+        } else if (opt.game == "ca2" || opt.game == "contagion") {
+            disc = disc_ca2;
+        } else if (opt.screen.hidden || opt.frames > 0) {
+            disc = coded2k5::has_coded_arms(disc_ca1) ? disc_ca1 : disc_ca2;
+        } else {
+            // Auto-import local ISOs in current working directory if present and slot is empty
+            if (!coded2k5::has_coded_arms(disc_ca1)) {
+                if (const auto local = coded2k5::find_iso(fs::current_path(), coded2k5::GameTitle::CodedArms); !local.empty()) {
+                    std::string err;
+                    coded2k5::import_iso(local, disc_ca1, err, coded2k5::GameTitle::CodedArms);
+                }
+            }
+            if (!coded2k5::has_contagion(disc_ca2)) {
+                if (const auto local = coded2k5::find_iso(fs::current_path(), coded2k5::GameTitle::Contagion); !local.empty()) {
+                    std::string err;
+                    coded2k5::import_iso(local, disc_ca2, err, coded2k5::GameTitle::Contagion);
+                }
+            }
+            disc = show_dual_launcher(disc_ca1, disc_ca2, settings.debug_mode);
+            if (disc.empty()) {
                 SDL_Quit();
                 return 0;
             }
+        }
+    }
+#endif
+
+    if (!coded2k5::has_game(disc)) {
+#ifndef __ANDROID__
+        const auto expected = (disc == disc_ca2) ? coded2k5::GameTitle::Contagion : coded2k5::GameTitle::Unknown;
+        SDL_Window* prompt = SDL_CreateWindow("coded2k5 — Select PSP ISO", 640, 360, 0);
+        const bool ok = ask_for_iso(prompt, disc, expected);
+        SDL_DestroyWindow(prompt);
+        if (!ok || !coded2k5::has_game(disc)) {
+            SDL_Quit();
+            return 0;
         }
 #else
         SDL_Quit();
@@ -344,8 +519,11 @@ int main(int argc, char** argv) {
         auto fps_window = next_vblank;
         int fps_frames = 0;
 
-        if (settings.debug_mode) {
-            std::string title = std::string("coded2k5 ") + coded2k5::version() + " [DEBUG — ms0_debug]";
+        const bool is_ca1 = session.title() == coded2k5::GameTitle::CodedArms;
+        const std::string game_label = is_ca1 ? "Coded Arms" : "Coded Arms: Contagion";
+        {
+            std::string title = std::string("coded2k5 ") + coded2k5::version() + " — " + game_label +
+                                (settings.debug_mode ? " [DEBUG — ms0_debug]" : "");
             SDL_SetWindowTitle(window, title.c_str());
         }
 
@@ -373,17 +551,17 @@ int main(int argc, char** argv) {
                     } else if (ev.key.scancode == SDL_SCANCODE_ESCAPE && mouse_captured) {
                         mouse_captured = false;
                         SDL_SetWindowRelativeMouseMode(window, false);
-                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F6) {
+                    } else if (settings.debug_mode && is_ca1 && ev.key.scancode == SDL_SCANCODE_F6) {
                         dbg_god = !dbg_god;
                         std::cout << "[debug] god=" << dbg_god << '\n';
-                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F7) {
+                    } else if (settings.debug_mode && is_ca1 && ev.key.scancode == SDL_SCANCODE_F7) {
                         dbg_ammo = !dbg_ammo;
                         std::cout << "[debug] infammo=" << dbg_ammo << '\n';
-                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F8) {
+                    } else if (settings.debug_mode && is_ca1 && ev.key.scancode == SDL_SCANCODE_F8) {
                         dbg_dev = !dbg_dev;
                         coded2k5::set_dev_flags(session.runtime().memory(), session.addresses(), dbg_dev, dbg_dev, dbg_dev);
                         std::cout << "[debug] dev_flags=" << dbg_dev << " (sector/level select + all weapons)\n";
-                    } else if (settings.debug_mode && ev.key.scancode == SDL_SCANCODE_F9) {
+                    } else if (settings.debug_mode && is_ca1 && ev.key.scancode == SDL_SCANCODE_F9) {
                         const int n = coded2k5::debug_defeat_enemies(session.runtime().memory(), session.addresses());
                         std::cout << "[debug] defeated " << n << " enemies\n";
                     }
@@ -420,7 +598,7 @@ int main(int argc, char** argv) {
 #else
             (void)physical_used;
 #endif
-            if (settings.debug_mode) {
+            if (settings.debug_mode && is_ca1) {
                 if (dbg_god) coded2k5::apply_debug_god_mode(session.runtime().memory(), session.addresses());
                 if (dbg_ammo) coded2k5::apply_debug_inf_ammo(session.runtime().memory(), session.addresses());
             }

@@ -118,6 +118,17 @@
 
     <!-- 4. Game box + 5. Bar under the box -->
     <section id="player" class="stage-area" aria-label="Game">
+      <!-- Dual-game selector: load Coded Arms (2005) and Coded Arms: Contagion (2007) ISOs separately -->
+      <div id="game-switcher" class="game-switcher" role="tablist" aria-label="Select PSP game">
+        <button id="game-tab-ca1" type="button" class="game-tab" role="tab" aria-selected="true" data-game="ca1">
+          <span class="game-tab-title">Coded Arms <small>(2005)</small></span>
+          <span id="game-badge-ca1" class="game-badge">No ISO</span>
+        </button>
+        <button id="game-tab-ca2" type="button" class="game-tab" role="tab" aria-selected="false" data-game="ca2">
+          <span class="game-tab-title">Coded Arms: Contagion <small>(2007)</small></span>
+          <span id="game-badge-ca2" class="game-badge">No ISO</span>
+        </button>
+      </div>
       <div id="stage" class="stage" data-state="loading">
         <canvas id="canvas" width="480" height="272" tabindex="0" aria-label="@projectName@ game screen"></canvas>
 
@@ -139,12 +150,12 @@
               <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-describedby="iso-status">
                 <input id="file" type="file" accept=".iso" hidden>
                 <svg class="icon icon-lg" aria-hidden="true"><use href="#i-upload" /></svg>
-                <span class="dropzone-title">Drop <code>@isoLabel@</code> or <u>choose a file</u></span>
+                <span class="dropzone-title">Drop <code id="iso-expected-label">@isoLabel@</code> or <u>choose a file</u></span>
                 <span id="iso-status" class="dropzone-sub" role="status" aria-live="polite">Nothing selected yet.</span>
               </div>
               <label class="check">
                 <input id="remember" type="checkbox" autocomplete="off">
-                <span>Remember this ISO for next time (takes ~185 MB in this browser)</span>
+                <span id="remember-label">Remember this ISO for next time in this browser</span>
               </label>
             </li>
             <li class="step" id="step-play">

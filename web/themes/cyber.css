@@ -87,3 +87,22 @@ h3 { font-size: 1.05rem; line-height: 1.35; }
 .opt-item, .mc-card, .mc-code-box, .mc-verify-box, .mc-peer-row, .mc-backup-bar { background: var(--well); }
 .bgm-player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .bgm-player select { flex: 1; min-width: 160px; }
+.game-switcher { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.game-tab {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--tab); color: var(--text-2); cursor: pointer; font: inherit; text-align: left;
+}
+.game-tab:hover { border-color: var(--accent); background: var(--panel-alt); }
+.game-tab[aria-selected="true"] {
+  border-color: var(--accent); background: var(--panel-alt); color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.game-tab-title { font-weight: 700; }
+.game-tab-title small { color: var(--muted); font-weight: 500; }
+.game-badge {
+  font-size: .78rem; font-family: ui-monospace, Consolas, monospace;
+  padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted);
+}
+.game-badge.is-ready { border-color: var(--ok); color: var(--ok); background: var(--ok-tint); }
+@media (max-width: 600px) { .game-switcher { grid-template-columns: 1fr; } }
