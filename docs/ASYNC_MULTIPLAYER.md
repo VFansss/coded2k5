@@ -28,10 +28,30 @@ Inspired by *Trackmania* ghosts and *Neon White* friend leaderboards.
 - **Optional Holo-Ghost (~2 KB gzipped):** While running a seeded floor, the host samples the player's `(x, y, z, yaw)` from `player + 0x1E0` / `+0x51C` once per second (16 bytes/sec → ~2 KB for a 2-minute floor). When a friend enters the same code, the host draws a translucent wireframe cyber-marker along the ghost's path at no CPU cost.
 - **Why it works:** Friends can asynchronously race identical procedurally generated arenas without ever needing to be online at the same time.
 
-### 3. Terminal Data Drops (Asymmetric Floor Messages)
+### 3. Weekly Rotating Campaign Seed Pool & Non-Invasive Death-Echo Beacons
+Inspired by *Dark Souls* bloodstains and *Nier: Automata* / *Death Stranding* asynchronous presence.
+
+- **Why not pure random seeds for Death-Echoes?** In *Coded Arms*, the 36 campaign floors (6 sectors × 6 procedural floors) and all 99 *Infinity* floors are generated from a PRNG seed, so raw `(x, y, z)` death coordinates from unrelated seeds would not match the room geometry.
+- **Weekly rotating seed pool (preserves roguelite feel):**
+  - Instead of storing hundreds of seeds on the server, the server publishes a single weekly seed token (`week_id`, e.g. `2026-W52`).
+  - Each floor derives a deterministic pool of **10 rotating seeds** for campaign floors (`slot ∈ 0..9`) and **3–5 rotating seeds** for *Infinity* floors (to keep beacon density high on deep floors):
+    ```text
+    seed = hash(week_id, sector, stage, level, slot)
+    ```
+  - On death, the player advances to `(slot + 1) % pool_size`, so every retry generates a genuinely different roguelite layout while concentrating all players of that week into shared map variants.
+  - (*Coded Arms: Contagion* uses hand-crafted UE2 levels, so its coordinates align natively on every mission without seed overrides.)
+- **Non-invasive Death-Echoes (0 gameplay cheats):**
+  - Finding a Death-Echo never grants artificial buffs or breaks game balance.
+  - **Tactical Intel:** approaching an echo displays a discreet HUD tag (e.g. `"ECHO: Agent_X — defeated by Heavy Mech (Pulse Rifle Lv.3)"`), warning of ambushes ahead.
+  - **Echo Avenged:** clearing the room or floor where another agent fell without dying records an *"Echo Avenged"* event for both players' async profiles.
+- **Sidecar stats & Memory Card integration (PSP save integrity preserved):**
+  - Async stats (`echoes_decoded`, `echoes_avenged`, `weekly_runs`, `floors_survived`, current rotation slot) are **never written inside `CODED.ARM` or `PROFILE.SAV`** so native PSP saves remain 100% compatible with real PSP hardware and PPSSPP.
+  - Instead, they live in a lightweight sidecar file (`CODED_ASYNC.JSON`) inside the same save directory, so they are **automatically included in E2EE Memory Card Sync** (`relay-save-now`) and displayed alongside the game save stats in the Memory Card UI on Web, Android, and Desktop.
+
+### 4. Terminal Data Drops (Asymmetric Floor Messages)
 Inspired by *Dark Souls* messages and *Death Stranding* signs.
 
-- **How it plays:** On the Daily Dive floor, players can drop a short pre-composed tactical tag from a fixed vocabulary (e.g., `"Sniper ahead"`, `"Health drop here"`, `"Boss weakness: Plasma"`) at their current `(x, y, z)` coordinates.
+- **How it plays:** On shared weekly/daily floors, players can drop a short pre-composed tactical tag from a fixed vocabulary (e.g., `"Sniper ahead"`, `"Health drop here"`, `"Boss weakness: Plasma"`) at their current `(x, y, z)` coordinates.
 - **Safety & legality:** Fixed enum templates + coordinates only — no free-text moderation burden, zero copyrighted game strings, and ~64 bytes per drop.
 
 ---
