@@ -1,12 +1,17 @@
 package org.coded2k5.app;
 
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
@@ -67,8 +72,12 @@ public final class GameActivity extends SDLActivity {
         boolean is60 = prefs.getBoolean("fps60", true);
         String discDirName = getIntent().getStringExtra(EXTRA_DISC_DIR);
         if (discDirName == null || discDirName.isEmpty()) discDirName = "disc";
+        boolean isContagion = "disc_contagion".equals(discDirName);
         File disc = new File(getFilesDir(), discDirName);
-        File ms = new File(getFilesDir(), debugMode ? "ms0_debug" : "ms0");
+        String msName = isContagion
+                ? (debugMode ? "ms0_contagion_debug" : "ms0_contagion")
+                : (debugMode ? "ms0_debug" : "ms0");
+        File ms = new File(getFilesDir(), msName);
         //noinspection ResultOfMethodCallIgnored
         ms.mkdirs();
         return new String[]{
@@ -86,16 +95,21 @@ public final class GameActivity extends SDLActivity {
         showFps = prefs.getBoolean("show_fps", true);
         String discDirName = getIntent().getStringExtra(EXTRA_DISC_DIR);
         if (discDirName == null || discDirName.isEmpty()) discDirName = "disc";
+        boolean isContagion = "disc_contagion".equals(discDirName);
         File disc = new File(getFilesDir(), discDirName);
-        File ms = new File(getFilesDir(), debugMode ? "ms0_debug" : "ms0");
+        String msName = isContagion
+                ? (debugMode ? "ms0_contagion_debug" : "ms0_contagion")
+                : (debugMode ? "ms0_debug" : "ms0");
+        File ms = new File(getFilesDir(), msName);
         //noinspection ResultOfMethodCallIgnored
         ms.mkdirs();
         super.onCreate(savedInstanceState);
+        enterImmersiveFullscreen();
         nativeSetPaths(disc.getAbsolutePath(), ms.getAbsolutePath());
         nativeSetTargetFps(fps60 ? 60 : 30);
 
         touchOverlay = new TouchOverlayView(this, GameActivity::nativeSetTouchPad);
-        touchOverlay.setContagion("disc_contagion".equals(discDirName));
+        touchOverlay.setContagion(isContagion);
         addContentView(touchOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -133,30 +147,66 @@ public final class GameActivity extends SDLActivity {
         mp.setMargins(m, m, m, m);
         addContentView(menuPill, mp);
 
-        // Discreet in-game 60 FPS / Original toggle pill in top-right corner
-        Button fpsBtn = new Button(this);
-        fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
-        fpsBtn.setTextSize(11);
-        fpsBtn.setTextColor(Look.ACCENT);
-        fpsBtn.setBackground(Look.surface(this, 0x99081711, Look.BORDER));
-        fpsBtn.setAllCaps(false);
-        fpsBtn.setPadding(padH, padV, padH, padV);
-        fpsBtn.setMinHeight(0);
-        fpsBtn.setMinimumHeight(0);
-        fpsBtn.setMinWidth(0);
-        fpsBtn.setMinimumWidth(0);
-        fpsBtn.setOnClickListener(v -> {
-            fps60 = !fps60;
-            prefs.edit().putBoolean("fps60", fps60).apply();
-            nativeSetTargetFps(fps60 ? 60 : 30);
+        // Discreet in-game 60 FPS / Original toggle pill in top-right corner (Coded Arms 1 only;
+        // Contagion runs natively uncapped via UE2 DeltaTime)
+        if (!isContagion) {
+            Button fpsBtn = new Button(this);
             fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
-        });
-        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.END);
-        fp.setMargins(m, m, m, m);
-        addContentView(fpsBtn, fp);
+            fpsBtn.setTextSize(11);
+            fpsBtn.setTextColor(Look.ACCENT);
+            fpsBtn.setBackground(Look.surface(this, 0x99081711, Look.BORDER));
+            fpsBtn.setAllCaps(false);
+            fpsBtn.setPadding(padH, padV, padH, padV);
+            fpsBtn.setMinHeight(0);
+            fpsBtn.setMinimumHeight(0);
+            fpsBtn.setMinWidth(0);
+            fpsBtn.setMinimumWidth(0);
+            fpsBtn.setOnClickListener(v -> {
+                fps60 = !fps60;
+                prefs.edit().putBoolean("fps60", fps60).apply();
+                nativeSetTargetFps(fps60 ? 60 : 30);
+                fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
+            });
+            FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.END);
+            fp.setMargins(m, m, m, m);
+            addContentView(fpsBtn, fp);
+        }
         handler.postDelayed(pollTask, 120);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enterImmersiveFullscreen();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void enterImmersiveFullscreen() {
+        if (getWindow() == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController ctrl = getWindow().getInsetsController();
+            if (ctrl != null) {
+                ctrl.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                ctrl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            decor.setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN);
+        }
     }
 
     @Override

@@ -32,7 +32,7 @@ final class CodedSaveReader {
 
     private CodedSaveReader() {}
 
-    static List<Entry> list(File memstick) {
+    static List<Entry> listForGame(File memstick, boolean contagion) {
         List<Entry> out = new ArrayList<>();
         File root = new File(memstick, "PSP/SAVEDATA");
         File[] dirs = root.listFiles(File::isDirectory);
@@ -42,7 +42,7 @@ final class CodedSaveReader {
             String name = dir.getName();
             boolean isCa1 = name.startsWith("ULES00124") || name.startsWith("ULUS10019");
             boolean isCa2 = name.startsWith("ULES00718") || name.startsWith("ULUS10249");
-            if (!isCa1 && !isCa2) continue;
+            if (contagion ? !isCa2 : !isCa1) continue;
 
             File sfo = new File(dir, "PARAM.SFO");
             File data = new File(dir, isCa2 ? "PROFILE.SAV" : "CODED.ARM");

@@ -46,11 +46,12 @@ public final class LauncherActivity extends Activity {
         TextView status;
         Button playBtn;
         Button changeBtn;
+        LinearLayout savesBox;
+        Button syncBtn;
     }
 
     private final GameCard ca1Card = new GameCard();
     private final GameCard ca2Card = new GameCard();
-    private LinearLayout savesList;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,21 +105,9 @@ public final class LauncherActivity extends Activity {
 
         int cp = Look.dp(this, 14);
 
-        // Dual Game Cards
-        Look.add(root, buildGameCard(ca1Card, "Coded Arms (2005)", "disc", REQ_PICK_CA1, cp), 14);
-        Look.add(root, buildGameCard(ca2Card, "Coded Arms: Contagion (2007)", "disc_contagion", REQ_PICK_CA2, cp), 12);
-
-        // Memory Card Recap + E2EE Sync
-        LinearLayout mcCard = Look.column(this);
-        mcCard.setPadding(cp, cp, cp, cp);
-        mcCard.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
-        mcCard.addView(Look.text(this, "Memory Card", 16, Look.TEXT, true));
-        savesList = Look.column(this);
-        Look.add(mcCard, savesList, 8);
-        Button mcBtn = makeButton("Open Memory Card Sync", Look.ACCENT_BTN, Look.TEXT, 13, 42);
-        mcBtn.setOnClickListener(v -> startActivity(new Intent(this, MemoryCardActivity.class)));
-        Look.add(mcCard, mcBtn, 10);
-        Look.add(root, mcCard, 14);
+        // Dual Game Cards (each with its own Memory Card recap & Sync button)
+        Look.add(root, buildGameCard(ca1Card, "Coded Arms (2005)", "disc", false, REQ_PICK_CA1, cp), 14);
+        Look.add(root, buildGameCard(ca2Card, "Coded Arms: Contagion (2007)", "disc_contagion", true, REQ_PICK_CA2, cp), 12);
 
         // Settings Card (60 FPS + Show FPS + Smooth Aim preselected)
         LinearLayout optCard = Look.column(this);
@@ -151,7 +140,7 @@ public final class LauncherActivity extends Activity {
         setContentView(scroll);
     }
 
-    private LinearLayout buildGameCard(GameCard ui, String title, String dirName, int reqCode, int cp) {
+    private LinearLayout buildGameCard(GameCard ui, String title, String dirName, boolean isContagion, int reqCode, int cp) {
         LinearLayout card = Look.column(this);
         card.setPadding(cp, cp, cp, cp);
         card.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
@@ -181,6 +170,19 @@ public final class LauncherActivity extends Activity {
         ui.changeBtn = makeButton("Change ISO…", Look.PANEL_ALT, Look.TEXT_2, 12, 34);
         ui.changeBtn.setOnClickListener(v -> pickIso(reqCode));
         Look.add(card, ui.changeBtn, 6);
+
+        // Per-game Memory Card recap + dedicated Sync button
+        ui.savesBox = Look.column(this);
+        Look.add(card, ui.savesBox, 10);
+
+        ui.syncBtn = makeButton(
+                isContagion ? "Sync Contagion Memory Card" : "Sync Coded Arms Memory Card",
+                Look.ACCENT_BTN, Look.TEXT, 12, 38);
+        ui.syncBtn.setOnClickListener(v -> {
+            MemoryCardConfig.setContagionMode(isContagion);
+            startActivity(new Intent(this, MemoryCardActivity.class));
+        });
+        Look.add(card, ui.syncBtn, 8);
 
         return card;
     }
@@ -245,29 +247,38 @@ public final class LauncherActivity extends Activity {
         return null;
     }
 
-    private void refreshSaves() {
-        if (savesList == null) return;
-        savesList.removeAllViews();
-        var prefs = getSharedPreferences(MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
-        boolean debug = prefs.getBoolean("debug_mode", false);
-        File ms = MemoryCardConfig.memoryStick(this, debug);
-        List<CodedSaveReader.Entry> entries = CodedSaveReader.list(ms);
+    private void refreshSavesFor(GameCard ui, boolean isContagion, boolean debug) {
+        if (ui.savesBox == null) return;
+        ui.savesBox.removeAllViews();
+        File ms = MemoryCardConfig.memoryStickForGame(this, isContagion, debug);
+        List<CodedSaveReader.Entry> entries = CodedSaveReader.listForGame(ms, isContagion);
+        // Also check legacy shared ms0 if Contagion saves were created before the split
+        if (isContagion && entries.isEmpty()) {
+            File legacy = MemoryCardConfig.memoryStickForGame(this, false, debug);
+            entries = CodedSaveReader.listForGame(legacy, true);
+        }
         if (entries.isEmpty()) {
-            savesList.addView(Look.text(this,
-                    debug ? "No debug saves yet (ms0_debug)." : "No saves yet. Save in-game to see your progress here.",
-                    13, Look.MUTED, false));
+            ui.savesBox.addView(Look.text(this,
+                    debug ? "Memory Card (Debug): no saves yet." : "Memory Card: no saves yet.",
+                    12, Look.MUTED, false));
             return;
         }
-        int sp = Look.dp(this, 10);
+        int sp = Look.dp(this, 8);
         for (CodedSaveReader.Entry e : entries) {
             LinearLayout row = Look.column(this);
             row.setPadding(sp, sp, sp, sp);
             row.setBackground(Look.surface(this, Look.PANEL_ALT, Look.BORDER));
-            row.addView(Look.text(this, e.game + "  ·  " + e.player, 14, Look.TEXT, true));
+            row.addView(Look.text(this, e.player + "  ·  " + e.slot, 13, Look.TEXT, true));
             Look.add(row, Look.text(this, e.detail, 12, Look.ACCENT, false), 2);
-            Look.add(row, Look.text(this, e.slot + " (" + (e.bytes / 1024) + " KB)", 11, Look.MUTED, false), 2);
-            Look.add(savesList, row, 6);
+            Look.add(ui.savesBox, row, 4);
         }
+    }
+
+    private void refreshSaves() {
+        var prefs = getSharedPreferences(MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
+        boolean debug = prefs.getBoolean("debug_mode", false);
+        refreshSavesFor(ca1Card, false, debug);
+        refreshSavesFor(ca2Card, true, debug);
     }
 
     private void refreshState() {

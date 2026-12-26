@@ -13,7 +13,13 @@ public final class MemoryCardConfig {
     public static final String SAVE_FOLDER = "ULES00124000";
     public static final String SAVE_FILE = "CODED.ARM";
 
+    private static volatile boolean contagionMode = false;
+
     private MemoryCardConfig() {}
+
+    public static void setContagionMode(boolean contagion) {
+        contagionMode = contagion;
+    }
 
     static String relayUrl(Context context) {
         return Portal.text(context, "relayUrl");
@@ -24,7 +30,14 @@ public final class MemoryCardConfig {
     }
 
     public static File memoryStick(Context context, boolean debug) {
-        File folder = new File(context.getFilesDir(), debug ? "ms0_debug" : "ms0");
+        return memoryStickForGame(context, contagionMode, debug);
+    }
+
+    public static File memoryStickForGame(Context context, boolean contagion, boolean debug) {
+        String name = contagion
+                ? (debug ? "ms0_contagion_debug" : "ms0_contagion")
+                : (debug ? "ms0_debug" : "ms0");
+        File folder = new File(context.getFilesDir(), name);
         //noinspection ResultOfMethodCallIgnored
         folder.mkdirs();
         return folder;
