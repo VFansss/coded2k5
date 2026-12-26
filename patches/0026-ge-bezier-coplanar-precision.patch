@@ -1,0 +1,147 @@
+diff --git a/src/host/ge.cpp b/src/host/ge.cpp
+index a3724e8..617531d 100644
+--- a/src/host/ge.cpp
++++ b/src/host/ge.cpp
+@@ -804,34 +804,90 @@ void Ge::draw_bezier(std::uint32_t data) {
+     const std::uint32_t grid_v = div_v + 1u;
+     std::vector<ClipVertex> grid(grid_u * grid_v);
+ 
+-    auto bernstein = [](float t, float b[4]) {
+-        const float u = 1.0f - t;
+-        b[0] = u * u * u;
+-        b[1] = 3.0f * t * u * u;
+-        b[2] = 3.0f * t * t * u;
+-        b[3] = t * t * t;
++    auto bernstein = [](std::uint32_t step, std::uint32_t div, double b[4]) {
++        const bool mirror = step * 2u > div;
++        const std::uint32_t k = mirror ? (div - step) : step;
++        const double t = static_cast<double>(k) / static_cast<double>(div);
++        const double u = 1.0 - t;
++        double tmp[4] = {u * u * u, 3.0 * t * u * u, 3.0 * t * t * u, t * t * t};
++        if (mirror) {
++            b[0] = tmp[3]; b[1] = tmp[2]; b[2] = tmp[1]; b[3] = tmp[0];
++        } else {
++            b[0] = tmp[0]; b[1] = tmp[1]; b[2] = tmp[2]; b[3] = tmp[3];
++        }
++    };
++
++    const bool flat_shade = (regs_[kShadeMode] & 1u) == 0u;
++    auto pos_less = [](const ClipVertex &a, const ClipVertex &b) {
++        if (a.cx != b.cx) return a.cx < b.cx;
++        if (a.cy != b.cy) return a.cy < b.cy;
++        if (a.cz != b.cz) return a.cz < b.cz;
++        return a.cw < b.cw;
++    };
++    auto pos_eq = [](const ClipVertex &a, const ClipVertex &b) {
++        return a.cx == b.cx && a.cy == b.cy && a.cz == b.cz && a.cw == b.cw;
++    };
++    // Cyclically rotate triangle vertices so the lexicographically smallest clip
++    // position comes first (preserving winding).  When two coplanar Bezier patches
++    // are rotated 180 or 90 degrees relative to each other, this ensures identical
++    // near-plane clipping and identical GPU triangle setup across all GL/GLES drivers.
++    auto draw_canon = [&](const ClipVertex &a, const ClipVertex &b, const ClipVertex &c) {
++        if (flat_shade) {
++            draw_triangle(a, b, c);
++            return;
++        }
++        if (pos_less(b, a) && !pos_less(c, b)) {
++            draw_triangle(b, c, a);
++        } else if (pos_less(c, a) && pos_less(c, b)) {
++            draw_triangle(c, a, b);
++        } else {
++            draw_triangle(a, b, c);
++        }
+     };
+ 
+     for (std::uint32_t pv = 0; pv < patches_v; ++pv) {
+         for (std::uint32_t pu = 0; pu < patches_u; ++pu) {
++            auto cp = [&](std::uint32_t i, std::uint32_t j) -> const ClipVertex & {
++                return ctrl[(pv * 3u + j) * count_u + (pu * 3u + i)];
++            };
++            const bool flat_quad = div_u == div_v &&
++                pos_eq(cp(0, 0), cp(1, 0)) && pos_eq(cp(0, 0), cp(0, 1)) && pos_eq(cp(0, 0), cp(1, 1)) &&
++                pos_eq(cp(3, 0), cp(2, 0)) && pos_eq(cp(3, 0), cp(3, 1)) && pos_eq(cp(3, 0), cp(2, 1)) &&
++                pos_eq(cp(0, 3), cp(1, 3)) && pos_eq(cp(0, 3), cp(0, 2)) && pos_eq(cp(0, 3), cp(1, 2)) &&
++                pos_eq(cp(3, 3), cp(2, 3)) && pos_eq(cp(3, 3), cp(3, 2)) && pos_eq(cp(3, 3), cp(2, 2));
+             for (std::uint32_t iv = 0; iv < grid_v; ++iv) {
+-                float bv[4];
+-                bernstein(static_cast<float>(iv) / static_cast<float>(div_v), bv);
++                double bv[4];
++                bernstein(iv, div_v, bv);
+                 for (std::uint32_t iu = 0; iu < grid_u; ++iu) {
+-                    float bu[4];
+-                    bernstein(static_cast<float>(iu) / static_cast<float>(div_u), bu);
+-                    ClipVertex out{};
+-                    out.cw = 0.0f;
+-                    for (std::uint32_t j = 0; j < 4; ++j) {
+-                        for (std::uint32_t i = 0; i < 4; ++i) {
+-                            const float w = bu[i] * bv[j];
+-                            const ClipVertex &c = ctrl[(pv * 3u + j) * count_u + (pu * 3u + i)];
+-                            out.cx += c.cx * w; out.cy += c.cy * w; out.cz += c.cz * w; out.cw += c.cw * w;
+-                            out.u += c.u * w; out.v += c.v * w;
+-                            out.r += c.r * w; out.g += c.g * w; out.b += c.b * w; out.a += c.a * w;
++                    double bu[4];
++                    bernstein(iu, div_u, bu);
++                    double cx = 0.0, cy = 0.0, cz = 0.0, cw = 0.0;
++                    double u = 0.0, v = 0.0, r = 0.0, g = 0.0, b = 0.0, a = 0.0;
++                    // Pair opposite control points symmetrically so 180-degree rotated
++                    // coplanar patches (e.g. Coded Arms floor/lava overlays) produce
++                    // bit-identical clip positions.
++                    for (std::uint32_t j = 0; j < 2u; ++j) {
++                        for (std::uint32_t i = 0; i < 4u; ++i) {
++                            const double w0 = bu[i] * bv[j];
++                            const double w1 = bu[3u - i] * bv[3u - j];
++                            const ClipVertex &c0 = cp(i, j);
++                            const ClipVertex &c1 = cp(3u - i, 3u - j);
++                            cx += static_cast<double>(c0.cx) * w0 + static_cast<double>(c1.cx) * w1;
++                            cy += static_cast<double>(c0.cy) * w0 + static_cast<double>(c1.cy) * w1;
++                            cz += static_cast<double>(c0.cz) * w0 + static_cast<double>(c1.cz) * w1;
++                            cw += static_cast<double>(c0.cw) * w0 + static_cast<double>(c1.cw) * w1;
++                            u += static_cast<double>(c0.u) * w0 + static_cast<double>(c1.u) * w1;
++                            v += static_cast<double>(c0.v) * w0 + static_cast<double>(c1.v) * w1;
++                            r += static_cast<double>(c0.r) * w0 + static_cast<double>(c1.r) * w1;
++                            g += static_cast<double>(c0.g) * w0 + static_cast<double>(c1.g) * w1;
++                            b += static_cast<double>(c0.b) * w0 + static_cast<double>(c1.b) * w1;
++                            a += static_cast<double>(c0.a) * w0 + static_cast<double>(c1.a) * w1;
+                         }
+                     }
+-                    grid[iv * grid_u + iu] = out;
++                    grid[iv * grid_u + iu] = ClipVertex{
++                        static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(cz), static_cast<float>(cw),
++                        static_cast<float>(u), static_cast<float>(v),
++                        static_cast<float>(r), static_cast<float>(g), static_cast<float>(b), static_cast<float>(a)};
+                 }
+             }
+             for (std::uint32_t iv = 0; iv < div_v; ++iv) {
+@@ -840,12 +896,26 @@ void Ge::draw_bezier(std::uint32_t data) {
+                     const ClipVertex &v10 = grid[iv * grid_u + iu + 1u];
+                     const ClipVertex &v01 = grid[(iv + 1u) * grid_u + iu];
+                     const ClipVertex &v11 = grid[(iv + 1u) * grid_u + iu + 1u];
+-                    if (flip) {
+-                        draw_triangle(v00, v01, v10);
+-                        draw_triangle(v10, v01, v11);
++                    bool diag_00_11 = false;
++                    if (flat_quad) {
++                        const ClipVertex &m0 = pos_less(v00, v11) ? v00 : v11;
++                        const ClipVertex &m1 = pos_less(v10, v01) ? v10 : v01;
++                        diag_00_11 = pos_less(m0, m1);
++                    }
++                    if (diag_00_11) {
++                        if (flip) {
++                            draw_canon(v00, v01, v11);
++                            draw_canon(v00, v11, v10);
++                        } else {
++                            draw_canon(v00, v10, v11);
++                            draw_canon(v00, v11, v01);
++                        }
++                    } else if (flip) {
++                        draw_canon(v00, v01, v10);
++                        draw_canon(v10, v01, v11);
+                     } else {
+-                        draw_triangle(v00, v10, v01);
+-                        draw_triangle(v10, v11, v01);
++                        draw_canon(v00, v10, v01);
++                        draw_canon(v10, v11, v01);
+                     }
+                 }
+             }
