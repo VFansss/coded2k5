@@ -1,0 +1,12 @@
+{
+  "testing": [
+    "windows",
+    "web",
+    "android-debug"
+  ],
+  "release": [
+    "windows",
+    "web",
+    "android"
+  ]
+}

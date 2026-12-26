@@ -1,0 +1,28 @@
+diff --git a/src/host/mpeg.cpp b/src/host/mpeg.cpp
+index ca83fd8..f4ef3fe 100644
+--- a/src/host/mpeg.cpp
++++ b/src/host/mpeg.cpp
+@@ -383,7 +383,10 @@ void Kernel::install_mpeg() {
+ 
+     simple(0xFE246728u, "sceMpegGetAvcAu", [pull_packs, release_packs, store_au, movie](Ctx &ctx) {
+         pull_packs(ctx.gpr[4], true);
+-        if (!movie->decode_ahead()) movie->pictures.clear();
++        if (!movie->decode_ahead()) {
++            movie->pictures.clear();
++            movie->sounds.clear();
++        }
+         if (movie->pictures.empty()) {
+             release_packs(ctx.gpr[4]);
+             return kErrorMpegNoData;
+@@ -395,7 +398,10 @@ void Kernel::install_mpeg() {
+     });
+     simple(0xE1CE83A7u, "sceMpegGetAtracAu", [pull_packs, release_packs, store_au, movie, sound](Ctx &ctx) {
+         pull_packs(ctx.gpr[4], false);
+-        if (!movie->playable()) movie->sounds.clear();
++        if (!movie->playable()) {
++            movie->sounds.clear();
++            movie->pictures.clear();
++        }
+         if (movie->sounds.empty()) {
+             release_packs(ctx.gpr[4]);
+             return kErrorMpegNoData;

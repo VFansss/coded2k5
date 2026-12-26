@@ -1,0 +1,32 @@
+diff --git a/src/host/ge.cpp b/src/host/ge.cpp
+index ad63785..a3724e8 100644
+--- a/src/host/ge.cpp
++++ b/src/host/ge.cpp
+@@ -1901,6 +1901,13 @@ void Ge::set_gl(GeGl *gl) {
+ void Ge::cpu_wrote(std::uint32_t address, std::uint32_t bytes) {
+     if ((address & 0x0F000000u) == 0x04000000u) {
+         touch_vram(address, bytes);
++        state_dirty_ = true;
++        if (gl_ != nullptr && bytes > 0u) {
++            constexpr std::uint32_t kStride = 512u;
++            constexpr std::uint32_t kBpp = 4u;
++            const std::uint32_t rows = std::max(1u, (bytes + kStride * kBpp - 1u) / (kStride * kBpp));
++            gl_->after_transfer(TransferRect{address, kStride, 0u, 0u, kStride, rows, kBpp});
++        }
+     } else {
+         ++texture_epoch_;
+         state_dirty_ = true;
+diff --git a/src/host/ge_gl.cpp b/src/host/ge_gl.cpp
+index d54a8c9..d2ca3e0 100644
+--- a/src/host/ge_gl.cpp
++++ b/src/host/ge_gl.cpp
+@@ -740,6 +740,9 @@ GeGl::Surface &GeGl::surface_for_draw(std::uint32_t offset, std::uint32_t stride
+         oy = static_cast<int>(diff / row_bytes(s));
+         ox = static_cast<int>((diff % row_bytes(s)) / bpp);
+         if (static_cast<std::uint32_t>(oy) + rows > s.height) grow(s, static_cast<std::uint32_t>(oy) + rows);
++        if (s.content.empty()) {
++            upload_rect(s, Rect{0, 0, static_cast<int>(s.stride) - 1, static_cast<int>(s.height) - 1});
++        }
+         return s;
+     }
+     surfaces_.emplace_back();

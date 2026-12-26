@@ -1,0 +1,32 @@
+{
+  "help": "Unified FPS touch layout for coded2k5 (Web and Android). No lite/full split. Auto-hides on physical gamepad/keyboard input and reappears on touch.",
+  "layout": "fps-unified",
+  "autoHideOnPhysicalInput": true,
+  "gameplay": {
+    "leftStick": { "action": "move", "x": 0.14, "y": 0.72, "radius": 0.11 },
+    "rightAimPad": { "action": "smooth_aim", "region": [0.42, 0.08, 0.98, 0.96], "aimWhileFiring": true },
+    "buttons": [
+      { "id": "fire", "label": "FIRE", "psp": "r", "x": 0.86, "y": 0.66, "size": 1.35, "aimDrag": true },
+      { "id": "jump", "label": "JUMP", "psp": "l", "x": 0.91, "y": 0.42, "size": 0.95 },
+      { "id": "zoom", "label": "ZOOM", "psp": "up", "x": 0.76, "y": 0.44, "size": 0.90 },
+      { "id": "reload", "label": "RLD", "psp": "down", "x": 0.72, "y": 0.78, "size": 0.90 },
+      { "id": "prev_weapon", "label": "W-", "psp": "left", "x": 0.30, "y": 0.85, "size": 0.82 },
+      { "id": "next_weapon", "label": "W+", "psp": "right", "x": 0.40, "y": 0.85, "size": 0.82 },
+      { "id": "start", "label": "PAUSE", "psp": "start", "x": 0.56, "y": 0.08, "size": 0.72 },
+      { "id": "select", "label": "MAP", "psp": "select", "x": 0.44, "y": 0.08, "size": 0.72 }
+    ]
+  },
+  "menu": {
+    "dpad": { "x": 0.15, "y": 0.70, "radius": 0.11 },
+    "buttons": [
+      { "id": "cross", "label": "X", "psp": "cross", "x": 0.86, "y": 0.74, "size": 1.05 },
+      { "id": "circle", "label": "O", "psp": "circle", "x": 0.93, "y": 0.58, "size": 0.95 },
+      { "id": "square", "label": "SQ", "psp": "square", "x": 0.79, "y": 0.58, "size": 0.95 },
+      { "id": "triangle", "label": "TR", "psp": "triangle", "x": 0.86, "y": 0.42, "size": 0.95 },
+      { "id": "l", "label": "L", "psp": "l", "x": 0.10, "y": 0.14, "size": 0.82 },
+      { "id": "r", "label": "R", "psp": "r", "x": 0.90, "y": 0.14, "size": 0.82 },
+      { "id": "start", "label": "START", "psp": "start", "x": 0.56, "y": 0.08, "size": 0.72 },
+      { "id": "select", "label": "SELECT", "psp": "select", "x": 0.44, "y": 0.08, "size": 0.72 }
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+# Features
+
+## Cross-platform native runtime (Windows, Web, Android)
+- **Criteria:** Playable on Windows (SDL3), Web (WebAssembly + WebGL2), and Android (ARM64 APK) from the player's own ISO, with zero game data in git or releases.
+- **How:** Shared `hell2k_host` submodule (`patches/0001..0020`) + `src/jit/` Region JIT + `src/game/` Coded Arms adapter + platform frontends in `src/app/`, `src/web/`, `web/`, and `android/`.
+- **Status:** Implemented and verified (`dist/windows`, `dist/web`, `dist/android-debug`, all passing `build.py check legal`).
+
+## True 60 FPS mode (preselected everywhere, live toggle)
+- **Criteria:** Smooth 60 FPS gameplay in both menus and 3D levels at authentic 1.0x movement/physics speed, preselected by default across Windows, Web, and Android, with live in-game toggle and Extra Options switch back to original 20/30 FPS.
+- **How:** `coded2k5::apply_frame_rate()` sets `g_system` (`interval = 1`, `60 FPS`) and updates `g_objMgr` timescale (`+0x158 = 30/fps = 0.5f`, `+0x15C = fps/30 = 2.0f`) live each frame; live toggle via `F5` (Desktop/Web), stage bar button + Extra Options (Web), and top-right HUD button + Launcher switch (Android).
+- **Status:** Implemented, calibrated (43.9 units/s at 60 FPS vs 43.2 units/s original 20 FPS), and preselected everywhere (`tests/test_game_state.cpp`).
+
+## Smooth Aim (Dual-Stick / Touch-Drag / Mouse)
+- **Criteria:** Direct analog camera yaw/pitch control on right stick (gamepad), touch drag (mobile/web), and mouse (desktop/web), replacing the original face-button digital look while keeping sensitivity, zoom scaling, and Invert Y consistent.
+- **How:** `coded2k5::game::apply_smooth_aim()` writes `player + 0x51C` (yaw) and `player + 0x524` (pitch, clamped to ±75 deg) directly when `player_in_control()` is true, verified by byte signatures for both `ULES-00124` (EU) and `ULUS-10019` (US).
+- **Status:** Implemented across Windows (`src/app/main.cpp`), Web (`src/web/main.cpp` + `web/app.js`), and Android (`TouchOverlayView.java` + `GameActivity.java`).
+
+## Unified FPS Touch Controls
+- **Criteria:** Single ergonomic FPS touch layout (no lite/full split) visible on Web and Android, automatically hidden when physical gamepad, keyboard, or hardware Android buttons are used and restored on touch.
+- **How:** Left floating thumbstick + right look-drag zone + dedicated Fire, Zoom, Reload, Jump, Weapon Swap, Start/Pause, and D-Pad buttons (`web/touch.css`, `web/app.js`, `android/.../TouchOverlayView.java`, `docs/TOUCH.md`).
+- **Status:** Implemented on Web and Android.
+
+## Memory Card & E2EE Save Sync
+- **Criteria:** Parse Coded Arms saves (`docs/SAVEDATA.md`) to display Sector, Stage, Player Level, Files decoded, and Jack-in time in the Memory Card UI; support ZIP export/import and E2EE cross-device sync via `relay-save-now`.
+- **How:** `src/game/save_summary.{hpp,cpp}`, `web/saves.js`, `android/.../SaveSummary.java`, plus `relay-save-now` PR #1 adding the `coded2k5` channel (`config/relay.json`).
+- **Status:** Implemented and tested (`tests/test_relay.py`, `bun test` 14/14 in `relay-save-now`).
+
+## Settings Parity & BGM Music Player
+- **Criteria:** Match `bomb2k5`/`hell2k` settings across Web Extra Options, Desktop overlay, and Android launcher; include an in-app soundtrack player reading tracks from the player's own disc (`WaveData.bin`).
+- **How:** Clean-room Sony VAG ADPCM decoder for KSS Wave Link Data (`src/core/kss_player.{hpp,cpp}`, `web/kss_music.js`, `tests/test_core.cpp`) streaming the 5 stereo BGM banks directly from the user's ISO in browser storage.
+- **Status:** Implemented and tested (`tests/test_core.cpp`, `web/kss_music.js`).
+
+## Asynchronous Multiplayer Design
+- **Criteria:** Technically feasible, low-bandwidth, fun async multiplayer proposal for a future server phase.
+- **How:** Documented in `docs/ASYNC_MULTIPLAYER.md` (Daily Seed Runs, Ghost & Death-Echo Beacons, Weapon Loadout Sharing, Sector Leaderboards over a lightweight Cloudflare Worker + D1/KV backend).
+- **Status:** Documented.
+
+## Debug Mode (Isolated Saves) & Headless Autoplay
+- **Criteria:** Separate debug save directory so test/debug saves never mix with real player saves; headless autoplay mode capable of entering 3D levels, defeating enemies, clearing levels, and verifying progression.
+- **How:** Isolated `ms0_debug` root across Desktop (`--debug` / `CODED2K5_DEBUG=1`), Headless (`--debug 1`), Web (`?debug=1` / Extra Options checkbox -> `/coded2k5/ms0_debug`), and Android (Launcher switch -> `ms0_debug`). Headless `--autoplay 1 --debug-clear 1` navigates menus, enables Konami dev flags, aims/fires at enemies, clears levels, and advances across sectors (`src/headless/main.cpp`, `src/game/game_state.cpp`).
+- **Status:** Implemented and verified (`LV. 01/06` -> `LV. 02/06` progression verified headless).
+
+## Coded Arms: Contagion Support & Dual-Game Selection
+- **Criteria:** Support both *Coded Arms* (`ULES-00124` / `ULUS-10019`) and *Coded Arms: Contagion* (`ULES-00718` / `ULUS-10249`) with strictly separated game code in `src/game/`, allowing the player to load the two ISOs separately and choose which game to launch on Windows, Web, and Android.
+- **How:** Dedicated `src/game/contagion/` module (`contagion.{hpp,cpp}`, `contagion_state.{hpp,cpp}`) with VTimer HLE, `jkPsmfPlayer` HLE, `sceRtcGetAccumulativeTime`, and `patches/0022-io-clamp-read-to-file-size.patch`. Dual-game UI in `src/app/main.cpp` (`disc/` vs `disc_contagion/`), `web/` (two independent OPFS ISO slots with auto-routing by `DISC_ID`), and `android/` (two launcher cards passing `EXTRA_DISC_DIR`).
+- **Status:** Implemented, unit-tested (`tests/test_contagion.cpp`), and verified booting `ULES-00718` to Title & Profile menus with 3D graphics and ATRAC3+ music.
+
+## Automatic System Language Detection
+- **Criteria:** Launch *Coded Arms* (`ULES-00124`, En/Fr/De/Es/It) automatically in the player's OS/browser language without memory hacks while respecting any saved in-game language choice.
+- **How:** `coded2k5::psp_language_from_code()` maps Android (`Locale.getDefault()`), Desktop (`SDL_GetPreferredLocales()`), and Web (`navigator.language`) to Sony PSP `PSP_SYSTEMPARAM_LANGUAGE_*` codes returned by `sceUtilityGetSystemParamInt(8)` and `sceImposeGetLanguageMode()` in `src/game/coded_arms.cpp`.
+- **Status:** Implemented and unit-tested (`tests/test_game_state.cpp`).
+
+## Android Launcher Parity & Dual-Game DocumentProvider
+- **Criteria:** Match `bomb2k5`'s Android launcher experience and expose both games' Memory Cards cleanly in Android's system Files app without exposing extracted disc data.
+- **How:** `LauncherActivity.java` provides a GitHub header link, per-game Change/Remove ISO actions, per-game Memory Card recap + E2EE Sync + ZIP Export/Import (`SaveBackup.java`), full Options (60 FPS, Resolution Scale, Show FPS, Skip Intro, Smooth Aim, Invert Y, Debug Mode), Controls overview, and About/Donate/Releases/Compatibility links. `CodedDocumentsProvider.java` exposes both `ms0` (*Coded Arms*) and `ms0_contagion` (*Contagion*) roots in Android's Files app with strict canonical-path sandboxing.
+- **Status:** Implemented and verified.

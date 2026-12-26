@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#040b08"/>
+      <stop offset="50%" stop-color="#081a13"/>
+      <stop offset="100%" stop-color="#040b08"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#1ee38b" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#040b08" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="matrix" width="24" height="24" patternUnits="userSpaceOnUse">
+      <rect x="2" y="2" width="6" height="6" fill="#1ee38b" opacity="0.22"/>
+      <rect x="14" y="2" width="6" height="6" fill="#19a868" opacity="0.12"/>
+      <rect x="2" y="14" width="6" height="6" fill="#19a868" opacity="0.14"/>
+      <rect x="14" y="14" width="6" height="6" fill="#42ffaa" opacity="0.28"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="320" rx="16" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="16" fill="url(#matrix)"/>
+  <rect width="1200" height="320" rx="16" fill="url(#glow)"/>
+  <!-- Angled terminal frame -->
+  <path d="M24 24 L1176 24 L1176 248 L1128 296 L24 296 Z" fill="#06120d" fill-opacity="0.72" stroke="#1ee38b" stroke-width="2.5"/>
+  <!-- Left cyber skull emblem -->
+  <g transform="translate(86, 56) scale(0.82)">
+    <circle cx="128" cy="128" r="96" fill="#0a1f16" stroke="#19a868" stroke-width="3"/>
+    <path d="M128 48 C84 48 64 78 64 114 C64 138 76 152 84 162 L88 192 C88 202 98 208 110 208 L146 208 C158 208 168 202 168 192 L172 162 C180 152 192 138 192 114 C192 78 172 48 128 48 Z"
+          fill="#0d2b1e" stroke="#42ffaa" stroke-width="5"/>
+    <path d="M84 82 Q128 64 172 82 M72 104 Q128 90 184 104 M128 48 L128 118" fill="none" stroke="#1ee38b" stroke-width="2.5"/>
+    <path d="M82 118 Q100 108 116 122 Q112 144 92 144 Q78 140 82 118 Z" fill="#040a07" stroke="#42ffaa" stroke-width="4"/>
+    <path d="M174 118 Q156 108 140 122 Q144 144 164 144 Q178 140 174 118 Z" fill="#040a07" stroke="#42ffaa" stroke-width="4"/>
+    <circle cx="99" cy="129" r="5" fill="#7affc2"/>
+    <circle cx="157" cy="129" r="5" fill="#7affc2"/>
+    <path d="M128 134 L120 156 L136 156 Z" fill="#040a07" stroke="#42ffaa" stroke-width="3"/>
+    <path d="M96 174 L160 174 M110 174 L110 206 M128 174 L128 206 M146 174 L146 206" fill="none" stroke="#42ffaa" stroke-width="3.5"/>
+  </g>
+  <!-- Title -->
+  <text x="340" y="158" font-family="'Segoe UI', 'Orbitron', system-ui, sans-serif" font-size="88" font-weight="800" letter-spacing="10" fill="#ecfff6">CODED2K5</text>
+  <text x="344" y="206" font-family="Consolas, 'Courier New', monospace" font-size="24" letter-spacing="4" fill="#42ffaa">CODED ARMS  //  CROSS-PLATFORM PSP RUNTIME</text>
+  <!-- Terminal cursor -->
+  <rect x="344" y="232" width="14" height="22" fill="#42ffaa"/>
+  <text x="370" y="250" font-family="Consolas, 'Courier New', monospace" font-size="18" fill="#8de8bd">WINDOWS  •  WEB  •  ANDROID  •  60 FPS  •  SMOOTH AIM</text>
+</svg>
