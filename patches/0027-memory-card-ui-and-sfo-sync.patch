@@ -1,0 +1,658 @@
+diff --git a/android/app/src/main/java/org/hell2k/app/MemoryCardConfig.java b/android/app/src/main/java/org/hell2k/app/MemoryCardConfig.java
+index dcec9ce..e7cc1be 100644
+--- a/android/app/src/main/java/org/hell2k/app/MemoryCardConfig.java
++++ b/android/app/src/main/java/org/hell2k/app/MemoryCardConfig.java
+@@ -30,4 +30,20 @@ final class MemoryCardConfig {
+         return !context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                 .getBoolean(LauncherActivity.PREF_DEBUG_MODE, false);
+     }
++
++    static String saveFolder(File ms0Dir) {
++        return SAVE_FOLDER;
++    }
++
++    static String saveFile(File ms0Dir) {
++        return SAVE_FILE;
++    }
++
++    static boolean isValidSlotFolder(String folder) {
++        return SAVE_FOLDER.equals(folder);
++    }
++
++    static String syncTitle() {
++        return "Memory Card Sync";
++    }
+ }
+diff --git a/android/app/src/main/java/org/hell2k/app/MemoryCardEngine.java b/android/app/src/main/java/org/hell2k/app/MemoryCardEngine.java
+index 26df7b8..1b8eb12 100644
+--- a/android/app/src/main/java/org/hell2k/app/MemoryCardEngine.java
++++ b/android/app/src/main/java/org/hell2k/app/MemoryCardEngine.java
+@@ -84,8 +84,11 @@ public final class MemoryCardEngine {
+     }
+ 
+     private final Context ctx;
+-    private final File saveFile;
+-    private final File backupFile;
++    private final File ms0Dir;
++    private File saveFile;
++    private File backupFile;
++    private File sfoFile;
++    private File sfoBackupFile;
+     private final Callback cb;
+     private final ExecutorService bg = Executors.newCachedThreadPool();
+     private final SecureRandom rng = new SecureRandom();
+@@ -110,13 +113,28 @@ public final class MemoryCardEngine {
+     private boolean secureReady;
+     private boolean remoteSupportsGzip = true;
+     private String[] chunkBuf;
++    private String pendingChunkSlotFolder;
++    private String pendingChunkSfoB64;
+ 
+     public MemoryCardEngine(Context ctx, File ms0Dir, Callback cb) {
+         this.ctx = ctx.getApplicationContext();
+-        File slot = new File(ms0Dir, "PSP/SAVEDATA/" + MemoryCardConfig.SAVE_FOLDER);
+-        this.saveFile = new File(slot, MemoryCardConfig.SAVE_FILE);
+-        this.backupFile = new File(slot, MemoryCardConfig.SAVE_FILE + ".bak");
++        this.ms0Dir = ms0Dir;
+         this.cb = cb;
++        resolveSlot();
++    }
++
++    private void resolveSlot() {
++        String folder = MemoryCardConfig.saveFolder(ms0Dir);
++        String fileName = MemoryCardConfig.saveFile(ms0Dir);
++        File slot = new File(ms0Dir, "PSP/SAVEDATA/" + folder);
++        this.saveFile = new File(slot, fileName);
++        this.backupFile = new File(slot, fileName + ".bak");
++        this.sfoFile = new File(slot, "PARAM.SFO");
++        this.sfoBackupFile = new File(slot, "PARAM.SFO.bak");
++    }
++
++    public String getSaveFileName() {
++        return saveFile.getName();
+     }
+ 
+     public void shutdown() {
+@@ -200,6 +218,7 @@ public final class MemoryCardEngine {
+     }
+ 
+     public SaveSummary readLocalSummary() {
++        resolveSlot();
+         return SaveSummary.loadFile(saveFile);
+     }
+ 
+@@ -213,6 +232,9 @@ public final class MemoryCardEngine {
+             byte[] data = readFileBytes(backupFile);
+             if (SaveSummary.parse(data, 0) == null) return false;
+             writeFileBytes(saveFile, data);
++            if (sfoBackupFile != null && sfoBackupFile.isFile()) {
++                writeFileBytes(sfoFile, readFileBytes(sfoBackupFile));
++            }
+             return true;
+         } catch (Exception e) {
+             return false;
+@@ -375,9 +397,15 @@ public final class MemoryCardEngine {
+     public void sendSave() {
+         bg.execute(() -> {
+             try {
+-                if (!saveFile.isFile()) throw new Exception("No local " + MemoryCardConfig.SAVE_FILE + " save");
++                resolveSlot();
++                if (!saveFile.isFile()) throw new Exception("No local " + saveFile.getName() + " save");
+                 byte[] raw = readFileBytes(saveFile);
+                 String sha = SaveSummary.sha256Hex(raw);
++                String slotFolder = saveFile.getParentFile() != null ? saveFile.getParentFile().getName() : "";
++                String sfoB64 = "";
++                if (sfoFile != null && sfoFile.isFile() && sfoFile.length() >= 20 && sfoFile.length() <= 65536) {
++                    sfoB64 = Base64.encodeToString(readFileBytes(sfoFile), Base64.NO_WRAP);
++                }
+                 cb.onStatus("Encrypting and sending save...", false, false);
+                 String encoding;
+                 byte[] payload;
+@@ -403,6 +431,8 @@ public final class MemoryCardEngine {
+                     msg.put("sha256", sha);
+                     msg.put("size", raw.length);
+                     msg.put("dataB64", b64);
++                    if (!slotFolder.isEmpty()) msg.put("slotFolder", slotFolder);
++                    if (!sfoB64.isEmpty()) msg.put("sfoB64", sfoB64);
+                     sendEncrypted(msg);
+                 } else {
+                     int total = (b64.length() + chunkChars - 1) / chunkChars;
+@@ -415,6 +445,10 @@ public final class MemoryCardEngine {
+                         msg.put("encoding", encoding);
+                         msg.put("sha256", sha);
+                         msg.put("dataB64", b64.substring(i * chunkChars, end));
++                        if (i == 0) {
++                            if (!slotFolder.isEmpty()) msg.put("slotFolder", slotFolder);
++                            if (!sfoB64.isEmpty()) msg.put("sfoB64", sfoB64);
++                        }
+                         sendEncrypted(msg);
+                     }
+                 }
+@@ -685,20 +719,37 @@ public final class MemoryCardEngine {
+             return;
+         }
+         if ("save_data".equals(kind)) {
+-            receivePackedSave(msg.getString("dataB64"), msg.optString("encoding", "raw"), msg.optString("sha256", ""));
++            receivePackedSave(
++                    msg.getString("dataB64"),
++                    msg.optString("encoding", "raw"),
++                    msg.optString("sha256", ""),
++                    msg.optString("slotFolder", ""),
++                    msg.optString("sfoB64", ""));
+             return;
+         }
+         if ("save_chunk".equals(kind)) {
+             int idx = msg.optInt("index", -1);
+             int total = msg.optInt("total", 0);
+             if (idx < 0 || total <= 0 || total > 32 || idx >= total) return;
+-            if (chunkBuf == null || idx == 0 || chunkBuf.length != total) chunkBuf = new String[total];
++            if (chunkBuf == null || idx == 0 || chunkBuf.length != total) {
++                chunkBuf = new String[total];
++                pendingChunkSlotFolder = "";
++                pendingChunkSfoB64 = "";
++            }
++            String sf = msg.optString("slotFolder", "");
++            if (!sf.isEmpty()) pendingChunkSlotFolder = sf;
++            String sfo = msg.optString("sfoB64", "");
++            if (!sfo.isEmpty()) pendingChunkSfoB64 = sfo;
+             chunkBuf[idx] = msg.getString("dataB64");
+             for (String c : chunkBuf) if (c == null) return;
+             StringBuilder sb = new StringBuilder();
+             for (String c : chunkBuf) sb.append(c);
+             chunkBuf = null;
+-            receivePackedSave(sb.toString(), msg.optString("encoding", "raw"), msg.optString("sha256", ""));
++            String slotFolder = pendingChunkSlotFolder;
++            String sfoB64 = pendingChunkSfoB64;
++            pendingChunkSlotFolder = "";
++            pendingChunkSfoB64 = "";
++            receivePackedSave(sb.toString(), msg.optString("encoding", "raw"), msg.optString("sha256", ""), slotFolder, sfoB64);
+             return;
+         }
+         if ("save_ack".equals(kind)) {
+@@ -708,7 +759,8 @@ public final class MemoryCardEngine {
+         }
+     }
+ 
+-    private void receivePackedSave(String dataB64, String encoding, String expectedSha) throws Exception {
++    private void receivePackedSave(String dataB64, String encoding, String expectedSha,
++                                   String slotFolder, String sfoB64) throws Exception {
+         cb.onStatus("Verifying and writing save...", false, false);
+         byte[] packed = Base64.decode(dataB64, Base64.DEFAULT);
+         byte[] raw = "gzip".equals(encoding) ? gzipDecompress(packed) : packed;
+@@ -716,13 +768,31 @@ public final class MemoryCardEngine {
+         if (!expectedSha.isEmpty() && !expectedSha.equals(actualSha)) {
+             throw new Exception("Save SHA-256 mismatch");
+         }
+-        if (SaveSummary.parse(raw, 0) == null) throw new Exception("Invalid " + MemoryCardConfig.SAVE_FILE + " file");
++        if (SaveSummary.parse(raw, 0) == null) throw new Exception("Invalid " + saveFile.getName() + " file");
++        if (slotFolder != null && !slotFolder.isEmpty() && MemoryCardConfig.isValidSlotFolder(slotFolder)) {
++            File targetSlot = new File(ms0Dir, "PSP/SAVEDATA/" + slotFolder);
++            String fileName = MemoryCardConfig.saveFile(ms0Dir);
++            this.saveFile = new File(targetSlot, fileName);
++            this.backupFile = new File(targetSlot, fileName + ".bak");
++            this.sfoFile = new File(targetSlot, "PARAM.SFO");
++            this.sfoBackupFile = new File(targetSlot, "PARAM.SFO.bak");
++        }
+         File parent = saveFile.getParentFile();
+         if (parent != null && !parent.exists()) parent.mkdirs();
+         if (saveFile.isFile()) {
+             writeFileBytes(backupFile, readFileBytes(saveFile));
+         }
+         writeFileBytes(saveFile, raw);
++        if (sfoB64 != null && !sfoB64.isEmpty()) {
++            byte[] sfoBytes = Base64.decode(sfoB64, Base64.DEFAULT);
++            if (sfoBytes.length >= 20 && sfoBytes.length <= 65536
++                    && sfoBytes[0] == 0x00 && sfoBytes[1] == 'P' && sfoBytes[2] == 'S' && sfoBytes[3] == 'F') {
++                if (sfoFile.isFile()) {
++                    writeFileBytes(sfoBackupFile, readFileBytes(sfoFile));
++                }
++                writeFileBytes(sfoFile, sfoBytes);
++            }
++        }
+         JSONObject ack = new JSONObject();
+         ack.put("kind", "save_ack");
+         ack.put("ok", true);
+diff --git a/android/app/src/main/java/org/hell2k/app/MemoryCardView.java b/android/app/src/main/java/org/hell2k/app/MemoryCardView.java
+index c141d27..240a83b 100644
+--- a/android/app/src/main/java/org/hell2k/app/MemoryCardView.java
++++ b/android/app/src/main/java/org/hell2k/app/MemoryCardView.java
+@@ -14,6 +14,7 @@ import android.os.Looper;
+ import android.text.Editable;
+ import android.text.InputFilter;
+ import android.text.InputType;
++import android.text.TextUtils;
+ import android.text.TextWatcher;
+ import android.util.DisplayMetrics;
+ import android.util.TypedValue;
+@@ -119,6 +120,8 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         if (stage == Stage.CONNECTED || stage == Stage.WAITING_PAIRED) {
+             engine.disconnect();
+             stage = Stage.DEVICES;
++            statusText = "Disconnected.";
++            statusOk = false;
+             renderStage();
+             return true;
+         }
+@@ -209,8 +212,11 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         b.setFocusable(true);
+         b.setFocusableInTouchMode(false);
+         b.setBackground(focusableBg(bgColor, lighten(bgColor, 26), 10));
+-        b.setPadding(dp(14), dp(8), dp(14), dp(8));
++        b.setPadding(dp(14), dp(10), dp(14), dp(10));
+         b.setMinimumHeight(dp(42));
++        b.setMinHeight(dp(42));
++        b.setMaxLines(3);
++        b.setEllipsize(TextUtils.TruncateAt.END);
+         return b;
+     }
+ 
+@@ -227,10 +233,12 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         header.setPadding(dp(14), dp(10), dp(14), dp(10));
+ 
+         TextView title = new TextView(getContext());
+-        title.setText("Memory Card Sync");
++        title.setText(MemoryCardConfig.syncTitle());
+         title.setTextColor(Color.WHITE);
+-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
++        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+         title.setTypeface(Typeface.DEFAULT_BOLD);
++        title.setMaxLines(2);
++        title.setEllipsize(TextUtils.TruncateAt.END);
+         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+ 
+         healthPill = new TextView(getContext());
+@@ -445,7 +453,7 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         LinearLayout hero = SaveCard.build(getContext(),
+                 "Your savegame (" + engine.getDeviceName() + ")",
+                 localSummary,
+-                "No local save found yet (" + MemoryCardConfig.SAVE_FILE + ").",
++                "No local save found yet (" + engine.getSaveFileName() + ").",
+                 null);
+         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+@@ -456,19 +464,23 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+                 serverOnline ? "Sync with another device" : "Sync with another device (Offline)",
+                 OLIVE, DARK_INK);
+         syncBtn.setEnabled(serverOnline);
++        syncBtn.setMinHeight(dp(48));
++        syncBtn.setMinimumHeight(dp(48));
+         syncBtn.setOnClickListener(v -> {
+             clearError();
+             stage = Stage.DEVICES;
+             renderStage();
+         });
+         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+         slp.bottomMargin = dp(10);
+         stageContainer.addView(syncBtn, slp);
+         syncBtn.requestFocus();
+ 
+         if (engine.readBackupSummary() != null) {
+             Button restoreBtn = makeBtn("Restore previous safety backup", METAL, Color.WHITE);
++            restoreBtn.setMinHeight(dp(44));
++            restoreBtn.setMinimumHeight(dp(44));
+             restoreBtn.setOnClickListener(v -> new AlertDialog.Builder(getContext())
+                     .setTitle("Restore previous backup?")
+                     .setMessage("This will restore your local save from the automatic backup made before the last transfer.")
+@@ -486,7 +498,7 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+                     .setNegativeButton("Cancel", null)
+                     .show());
+             stageContainer.addView(restoreBtn, new LinearLayout.LayoutParams(
+-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
++                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+         }
+     }
+ 
+@@ -531,6 +543,8 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+ 
+                 Button connBtn = makeBtn("Sync with " + peer.name, MOSS, Color.WHITE);
+                 connBtn.setEnabled(serverOnline);
++                connBtn.setMinHeight(dp(46));
++                connBtn.setMinimumHeight(dp(46));
+                 connBtn.setOnClickListener(v -> {
+                     clearError();
+                     peerDevice = peer.name;
+@@ -540,11 +554,13 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+                     renderStage();
+                     engine.startPairedConnect(peer);
+                 });
+-                row.addView(connBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
++                row.addView(connBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                 if (firstFocus == null) firstFocus = connBtn;
+ 
+                 Button forgetBtn = makeBtn("Forget", Color.rgb(72, 32, 38), Color.rgb(255, 185, 185));
+                 forgetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
++                forgetBtn.setMinHeight(dp(46));
++                forgetBtn.setMinimumHeight(dp(46));
+                 forgetBtn.setOnClickListener(v -> new AlertDialog.Builder(getContext())
+                         .setTitle("Forget " + peer.name + "?")
+                         .setMessage("You will need to pair again with a 6-character code next time.")
+@@ -554,7 +570,8 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+                         })
+                         .setNegativeButton("Cancel", null)
+                         .show());
+-                LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
++                LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
++                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                 flp.leftMargin = dp(8);
+                 row.addView(forgetBtn, flp);
+                 card.addView(row, rlp);
+@@ -565,6 +582,8 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         actions.setOrientation(LinearLayout.HORIZONTAL);
+         Button addBtn = makeBtn("+ Add new device", OLIVE, DARK_INK);
+         addBtn.setEnabled(serverOnline);
++        addBtn.setMinHeight(dp(46));
++        addBtn.setMinimumHeight(dp(46));
+         addBtn.setOnClickListener(v -> {
+             clearError();
+             generatedCode = "";
+@@ -573,17 +592,20 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+             renderStage();
+             engine.startCreateCode();
+         });
+-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, dp(46), 1f);
++        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+         alp.rightMargin = dp(8);
+         actions.addView(addBtn, alp);
+         if (firstFocus == null) firstFocus = addBtn;
+ 
+         Button backBtn = makeBtn("Back", METAL, Color.WHITE);
++        backBtn.setMinHeight(dp(46));
++        backBtn.setMinimumHeight(dp(46));
+         backBtn.setOnClickListener(v -> {
+             stage = Stage.HOME;
+             renderStage();
+         });
+-        actions.addView(backBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)));
++        actions.addView(backBtn, new LinearLayout.LayoutParams(
++                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+ 
+         LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
+                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+@@ -780,13 +802,15 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         stageContainer.addView(buildResponsivePair(left, right));
+ 
+         Button cancelBtn = makeBtn("Cancel", METAL, Color.WHITE);
++        cancelBtn.setMinHeight(dp(44));
++        cancelBtn.setMinimumHeight(dp(44));
+         cancelBtn.setOnClickListener(v -> {
+             engine.disconnect();
+             stage = Stage.DEVICES;
+             renderStage();
+         });
+         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+         clp.topMargin = dp(10);
+         stageContainer.addView(cancelBtn, clp);
+ 
+@@ -870,21 +894,26 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         LinearLayout row = new LinearLayout(getContext());
+         row.setOrientation(LinearLayout.HORIZONTAL);
+         Button okBtn = makeBtn("Confirm & Pair", OLIVE, DARK_INK);
++        okBtn.setMinHeight(dp(46));
++        okBtn.setMinimumHeight(dp(46));
+         okBtn.setOnClickListener(v -> {
+             okBtn.setEnabled(false);
+             engine.approvePairing(true); // Always pair permanently by default
+         });
+-        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(0, dp(46), 1f);
++        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+         olp.rightMargin = dp(8);
+         row.addView(okBtn, olp);
+ 
+         Button rejectBtn = makeBtn("Cancel", Color.rgb(110, 38, 46), Color.WHITE);
++        rejectBtn.setMinHeight(dp(46));
++        rejectBtn.setMinimumHeight(dp(46));
+         rejectBtn.setOnClickListener(v -> {
+             engine.rejectPairing();
+             stage = Stage.DEVICES;
+             renderStage();
+         });
+-        row.addView(rejectBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)));
++        row.addView(rejectBtn, new LinearLayout.LayoutParams(
++                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+         card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+ 
+         stageContainer.addView(card);
+@@ -912,12 +941,17 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         card.addView(note);
+ 
+         Button cancelBtn = makeBtn("Cancel", METAL, Color.WHITE);
++        cancelBtn.setMinHeight(dp(44));
++        cancelBtn.setMinimumHeight(dp(44));
+         cancelBtn.setOnClickListener(v -> {
+             engine.disconnect();
+             stage = Stage.DEVICES;
++            statusText = "Cancelled.";
++            statusOk = false;
+             renderStage();
+         });
+-        card.addView(cancelBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
++        card.addView(cancelBtn, new LinearLayout.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+         stageContainer.addView(card);
+         cancelBtn.requestFocus();
+     }
+@@ -950,10 +984,12 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         alp.topMargin = dp(12);
+ 
+         boolean canReceive = remoteMetaReceived && remoteSummary != null && !transferBusy
+-                && (delta == null || !delta.identical);
++                && (delta == null || (!delta.identical && !delta.gameMismatch));
+         String recvLabel;
+         if (!remoteMetaReceived) {
+             recvLabel = "Reading remote save...";
++        } else if (delta != null && delta.gameMismatch) {
++            recvLabel = "Different game on remote device";
+         } else if (delta != null && delta.identical) {
+             recvLabel = "Already in sync (identical)";
+         } else if (remoteSummary == null) {
+@@ -967,6 +1003,8 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+         boolean upgrade = delta != null && delta.isPureUpgrade;
+         Button recvBtn = makeBtn(recvLabel, upgrade ? OLIVE : MOSS, upgrade ? DARK_INK : INK);
+         recvBtn.setEnabled(canReceive);
++        recvBtn.setMinHeight(dp(48));
++        recvBtn.setMinimumHeight(dp(48));
+         recvBtn.setOnClickListener(v -> {
+             if (!canReceive) return;
+             if (delta != null && delta.isPureUpgrade) {
+@@ -999,17 +1037,22 @@ public final class MemoryCardView extends FrameLayout implements MemoryCardEngin
+                         .show();
+             }
+         });
+-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, dp(48), 1f);
++        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+         rlp.rightMargin = dp(8);
+         actions.addView(recvBtn, rlp);
+ 
+         Button discBtn = makeBtn("Disconnect", METAL, Color.WHITE);
++        discBtn.setMinHeight(dp(48));
++        discBtn.setMinimumHeight(dp(48));
+         discBtn.setOnClickListener(v -> {
+             engine.disconnect();
+             stage = Stage.DEVICES;
++            statusText = "Disconnected.";
++            statusOk = false;
+             renderStage();
+         });
+-        actions.addView(discBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
++        actions.addView(discBtn, new LinearLayout.LayoutParams(
++                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+ 
+         stageContainer.addView(actions, alp);
+         if (canReceive) recvBtn.requestFocus();
+diff --git a/android/app/src/main/java/org/hell2k/app/SaveSummary.java b/android/app/src/main/java/org/hell2k/app/SaveSummary.java
+index 8adcf05..94dd0cb 100644
+--- a/android/app/src/main/java/org/hell2k/app/SaveSummary.java
++++ b/android/app/src/main/java/org/hell2k/app/SaveSummary.java
+@@ -27,6 +27,7 @@ public final class SaveSummary {
+         public int tools;
+         public int trinkets;
+         public boolean identical;
++        public boolean gameMismatch;
+         public boolean isPureUpgrade;
+         public final List<String> regressions = new ArrayList<>();
+     }
+diff --git a/web/scripts/memory_card.js b/web/scripts/memory_card.js
+index 3a45fb0..133715f 100644
+--- a/web/scripts/memory_card.js
++++ b/web/scripts/memory_card.js
+@@ -301,10 +301,12 @@
+     try {
+       var st = root.FS.stat(SAVE_PATH);
+       var bytes = root.FS.readFile(SAVE_PATH);
++      var sfoBytes = null;
++      try { sfoBytes = root.FS.readFile(SLOT_DIR + "/PARAM.SFO"); } catch (e) {}
+       var mtimeMs = st && st.mtime ? new Date(st.mtime).getTime() : Date.now();
+-      var summary = saveParser().summarizeSave(bytes, mtimeMs);
++      var summary = saveParser().summarizeSave(bytes, mtimeMs, sfoBytes);
+       summary.sha256 = await saveParser().sha256Hex(bytes);
+-      return { bytes: bytes, mtimeMs: mtimeMs, summary: summary };
++      return { bytes: bytes, sfoBytes: sfoBytes, mtimeMs: mtimeMs, summary: summary };
+     } catch (e) {
+       return null;
+     }
+@@ -315,17 +317,19 @@
+     try {
+       var st = root.FS.stat(BACKUP_PATH);
+       var bytes = root.FS.readFile(BACKUP_PATH);
++      var sfoBytes = null;
++      try { sfoBytes = root.FS.readFile(SLOT_DIR + "/PARAM.SFO.bak"); } catch (e) {}
+       var mtimeMs = st && st.mtime ? new Date(st.mtime).getTime() : Date.now();
+-      var summary = saveParser().summarizeSave(bytes, mtimeMs);
+-      return { bytes: bytes, mtimeMs: mtimeMs, summary: summary };
++      var summary = saveParser().summarizeSave(bytes, mtimeMs, sfoBytes);
++      return { bytes: bytes, sfoBytes: sfoBytes, mtimeMs: mtimeMs, summary: summary };
+     } catch (e) {
+       return null;
+     }
+   }
+ 
+-  async function writeLocalSave(bytes) {
++  async function writeLocalSave(bytes, sfoBytes) {
+     if (!fsReady()) throw new Error("Browser storage is not ready yet");
+-    var summary = saveParser().summarizeSave(bytes, Date.now());
++    var summary = saveParser().summarizeSave(bytes, Date.now(), sfoBytes);
+     summary.sha256 = await saveParser().sha256Hex(bytes);
+     root.FS.mkdirTree(SLOT_DIR);
+     try {
+@@ -333,6 +337,13 @@
+       if (prev && prev.length >= 32) root.FS.writeFile(BACKUP_PATH, prev);
+     } catch (e) {}
+     root.FS.writeFile(SAVE_PATH, bytes);
++    if (sfoBytes && sfoBytes.length >= 20 && sfoBytes[0] === 0 && sfoBytes[1] === 0x50 && sfoBytes[2] === 0x53 && sfoBytes[3] === 0x46) {
++      try {
++        var prevSfo = root.FS.readFile(SLOT_DIR + "/PARAM.SFO");
++        if (prevSfo && prevSfo.length >= 20) root.FS.writeFile(SLOT_DIR + "/PARAM.SFO.bak", prevSfo);
++      } catch (e) {}
++      root.FS.writeFile(SLOT_DIR + "/PARAM.SFO", sfoBytes);
++    }
+     await flushFsToIdb();
+     return summary;
+   }
+@@ -342,8 +353,13 @@
+     var bak = root.FS.readFile(BACKUP_PATH);
+     if (!bak || bak.length < 32) throw new Error("No backup found");
+     root.FS.writeFile(SAVE_PATH, bak);
++    var sfoBak = null;
++    try {
++      sfoBak = root.FS.readFile(SLOT_DIR + "/PARAM.SFO.bak");
++      if (sfoBak && sfoBak.length >= 20) root.FS.writeFile(SLOT_DIR + "/PARAM.SFO", sfoBak);
++    } catch (e) {}
+     await flushFsToIdb();
+-    var summary = saveParser().summarizeSave(bak, Date.now());
++    var summary = saveParser().summarizeSave(bak, Date.now(), sfoBak);
+     summary.sha256 = await saveParser().sha256Hex(bak);
+     return summary;
+   }
+@@ -629,25 +645,30 @@
+     var peerGzip = !this.remoteMeta || this.remoteMeta.supportsGzip !== false;
+     var packed = peerGzip ? await compressSave(local.bytes) : { encoding: "raw", data: local.bytes };
+     var dataB64 = u8ToB64(packed.data);
++    var sfoB64 = (local.sfoBytes && local.sfoBytes.length >= 20 && local.sfoBytes.length <= 65536) ? u8ToB64(local.sfoBytes) : "";
+     if (dataB64.length <= CHUNK_CHARS) {
+-      await this.sendEncrypted({
++      var payload = {
+         kind: "save_data",
+         encoding: packed.encoding,
+         dataB64: dataB64,
+         sha256: local.summary.sha256,
+         size: local.bytes.length,
+-      });
++      };
++      if (sfoB64) payload.sfoB64 = sfoB64;
++      await this.sendEncrypted(payload);
+     } else {
+       var total = Math.ceil(dataB64.length / CHUNK_CHARS);
+       for (var i = 0; i < total; i++) {
+-        await this.sendEncrypted({
++        var chunkMsg = {
+           kind: "save_chunk",
+           index: i,
+           total: total,
+           encoding: packed.encoding,
+           sha256: local.summary.sha256,
+           dataB64: dataB64.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS),
+-        });
++        };
++        if (i === 0 && sfoB64) chunkMsg.sfoB64 = sfoB64;
++        await this.sendEncrypted(chunkMsg);
+       }
+     }
+     this.emit("status", "Savegame sent, waiting for verification...");
+@@ -669,16 +690,22 @@
+       return;
+     }
+     if (msg.kind === "save_data") {
+-      await this.handleIncomingPackedSave(msg.dataB64, msg.encoding, msg.sha256);
++      await this.handleIncomingPackedSave(msg.dataB64, msg.encoding, msg.sha256, msg.sfoB64 || "");
+       return;
+     }
+     if (msg.kind === "save_chunk") {
+-      if (!this._chunks || msg.index === 0) this._chunks = new Array(msg.total);
++      if (!this._chunks || msg.index === 0) {
++        this._chunks = new Array(msg.total);
++        this._chunkSfoB64 = "";
++      }
++      if (msg.sfoB64) this._chunkSfoB64 = msg.sfoB64;
+       this._chunks[msg.index] = msg.dataB64;
+       for (var i = 0; i < msg.total; i++) if (typeof this._chunks[i] !== "string") return;
+       var joined = this._chunks.join("");
++      var sfoB64 = this._chunkSfoB64 || "";
+       this._chunks = null;
+-      await this.handleIncomingPackedSave(joined, msg.encoding, msg.sha256);
++      this._chunkSfoB64 = "";
++      await this.handleIncomingPackedSave(joined, msg.encoding, msg.sha256, sfoB64);
+       return;
+     }
+     if (msg.kind === "save_ack") {
+@@ -688,12 +715,13 @@
+     }
+   };
+ 
+-  MemoryCardSession.prototype.handleIncomingPackedSave = async function (dataB64, encoding, expectedSha) {
++  MemoryCardSession.prototype.handleIncomingPackedSave = async function (dataB64, encoding, expectedSha, sfoB64) {
+     var packed = b64ToU8(dataB64);
+     var raw = await decompressSave(packed, encoding);
+     var actualSha = await saveParser().sha256Hex(raw);
+     if (expectedSha && actualSha !== expectedSha) throw new Error("Save integrity check failed (SHA-256 mismatch)");
+-    var summary = await writeLocalSave(raw);
++    var sfoBytes = sfoB64 ? b64ToU8(sfoB64) : null;
++    var summary = await writeLocalSave(raw, sfoBytes);
+     if (CONFIG.onSaveReceived) CONFIG.onSaveReceived();
+     await this.sendEncrypted({ kind: "save_ack", ok: true, sha256: summary.sha256 });
+     if (this.role === "host") this.sendRelay({ r: "note", kind: "mc_transfer" });
+@@ -914,8 +942,9 @@
+       showSaveCard(remoteCard, remoteMeta.device || "Remote device", remSum, delta);
+ 
+       var same = !!(localSum && remSum && localSum.sha256 && localSum.sha256 === remSum.sha256);
+-      recvBtn.disabled = !remSum || same;
+-      recvBtn.textContent = same ? "Already in sync" : "Receive this save";
++      var mismatch = !!(delta && delta.gameMismatch);
++      recvBtn.disabled = !remSum || same || mismatch;
++      recvBtn.textContent = mismatch ? "Different game" : (same ? "Already in sync" : "Receive this save");
+       if (same) setStatus("Both devices already have the exact same savegame.", true);
+     }
+ 

@@ -85,6 +85,28 @@ h3 { font-size: 1.05rem; line-height: 1.35; }
 .tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
 .opt-item input[type="checkbox"], .check input { accent-color: var(--accent); }
 .opt-item, .mc-card, .mc-code-box, .mc-verify-box, .mc-peer-row, .mc-backup-bar { background: var(--well); }
+.mc-peer-row { flex-wrap: wrap; gap: 8px; }
+.mc-peer-row > span:first-child { min-width: 0; overflow-wrap: anywhere; flex: 1 1 160px; }
+.mc-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.mc-sub { color: var(--muted); font-size: .78rem; margin-top: 3px; }
+.mc-profile-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 1rem; }
+.mc-loc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.mc-loc-box {
+  flex: 1; padding: 5px 9px; border-radius: 5px; border: 1px solid var(--border);
+  background: var(--lcd); color: var(--lcd-ink); font-family: ui-monospace, Consolas, monospace; font-size: .82rem; font-weight: 700;
+}
+.mc-stat-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; font-size: .84rem; color: var(--text-2); }
+.mc-stat-right { display: inline-flex; align-items: center; gap: 6px; font-family: ui-monospace, Consolas, monospace; color: var(--ok); }
+.mc-bar { height: 6px; margin-top: 4px; border-radius: 3px; background: var(--panel-alt); overflow: hidden; }
+.mc-bar > div { height: 100%; border-radius: 3px; background: var(--accent); }
+.mc-pill {
+  display: inline-block; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border);
+  background: var(--panel-alt); color: var(--text-2); font-size: .7rem; font-weight: 700; letter-spacing: .04em;
+}
+.mc-delta-pos { color: #66ffb2; background: #143824; border-color: #3df59c; }
+.mc-delta-neg { color: #ff8a8a; background: #42161c; border-color: #ff5c5c; }
+.mc-echoes { margin-top: 7px; font-size: .78rem; color: var(--accent); }
+.mc-foot { margin-top: 8px; font-size: .72rem; color: var(--muted); }
 .bgm-player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .bgm-player select { flex: 1; min-width: 160px; }
 .game-switcher { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }

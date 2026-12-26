@@ -21,9 +21,9 @@
 - **Status:** Implemented on Web and Android.
 
 ## Memory Card & E2EE Save Sync
-- **Criteria:** Parse Coded Arms saves (`docs/SAVEDATA.md`) to display Sector, Stage, Player Level, Files decoded, and Jack-in time in the Memory Card UI; support ZIP export/import and E2EE cross-device sync via `relay-save-now`.
-- **How:** `src/game/save_summary.{hpp,cpp}`, `web/saves.js`, `android/.../SaveSummary.java`, plus `relay-save-now` PR #1 adding the `coded2k5` channel (`config/relay.json`).
-- **Status:** Implemented and tested (`tests/test_relay.py`, `bun test` 14/14 in `relay-save-now`).
+- **Criteria:** Parse *Coded Arms* (`PARAM.SFO` + `CODED.ARM`, including fullwidth ASCII and all 5 EU languages) and *Contagion* (`PARAM.SFO` + `PROFILE.SAV`) saves (`docs/SAVEDATA.md`) to display player profile, Sector/Stage, Files decoded (or Missions unlocked), Jack-in time (playtime), Online Echoes telemetry, and `+/-` comparison deltas on both devices during sync; wrap long device names cleanly without clipping; support ZIP export/import and E2EE cross-device sync via `relay-save-now` (transferring companion `PARAM.SFO` alongside the save payload).
+- **How:** `src/game/save_summary.{hpp,cpp}`, `web/saves.js`, `android/.../CodedSaveReader.java`, `android/.../SaveSummary.java`, `android/.../SaveCard.java`, `android/.../MemoryCardConfig.java`, `patches/0027-memory-card-ui-and-sfo-sync.patch`, plus `relay-save-now` PR #1 adding the `coded2k5` channel (`config/relay.json`).
+- **Status:** Implemented and tested (`tests/test_relay.py`, `tests/test_save_summary.py`, `bun test` 14/14 in `relay-save-now`).
 
 ## Settings Parity & BGM Music Player
 - **Criteria:** Match `bomb2k5`/`hell2k` settings across Web Extra Options, Desktop overlay, and Android launcher; include an in-app soundtrack player reading tracks from the player's own disc (`WaveData.bin`).

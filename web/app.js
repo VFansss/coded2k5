@@ -805,17 +805,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Memory Card E2EE Sync configuration (using hell2k's memory_card.js with coded2k5 relay & labels)
-  const relayUrl = document.documentElement.dataset.relayUrl;
-  if (window.MemoryCardSync && relayUrl) {
-    window.MemoryCardSync.configure?.({
-      gameId: "coded2k5",
-      relayUrl,
-      labelPrefix: "coded2k5-mc-",
-      saveRoot: (settings.debugMode ? "/coded2k5/ms0_debug" : "/coded2k5/ms0") + "/PSP/SAVEDATA",
-      onSaveReceived: () => location.reload(),
-    });
-  }
+  // Memory Card E2EE Sync is configured via window.Hell2kMemoryCardConfig in saves.js
   $("memory-card-btn")?.addEventListener("click", () => { $("mc-modal").hidden = false; });
   $("mc-close")?.addEventListener("click", () => { $("mc-modal").hidden = true; });
 
