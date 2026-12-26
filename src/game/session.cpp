@@ -106,6 +106,7 @@ Session::Session(const Config& config)
     } else {
         addresses_ = detect_edition(rt.memory());
         patch_disable_multiplayer(rt.memory(), addresses_);
+        patch_game_select_cursor(rt.memory(), addresses_);
     }
 
     std::uint32_t start = ~0u;
@@ -181,10 +182,11 @@ void Session::set_pad(const Pad& pad) {
             apply_smooth_aim(runtime_->memory(), addresses_, pad.aim_dx, pad.aim_dy, pad.invert_y);
         }
     }
+    std::uint8_t analog_y = pad.y;
     if (async_) {
-        buttons = async_->filter_pad(buttons, runtime_->memory());
+        buttons = async_->filter_pad(buttons, analog_y, runtime_->memory());
     }
-    kernel_->set_pad(buttons, pad.x, pad.y);
+    kernel_->set_pad(buttons, pad.x, analog_y);
 }
 
 bool Session::frame(double budget_ms) {

@@ -36,8 +36,8 @@ public:
     // Must be called BEFORE regionjit::start().
     void install_hooks(psprecomp::Runtime& rt);
 
-    // Filter pad buttons when the Main Menu's extra ASYNC ONLINE entry or dedicated screen is active.
-    std::uint32_t filter_pad(std::uint32_t raw_buttons, psprecomp::GuestMemory& memory);
+    // Filter pad buttons and vertical analog stick when the Main Menu's extra ASYNC ONLINE entry or screen is active.
+    std::uint32_t filter_pad(std::uint32_t raw_buttons, std::uint8_t& analog_y, psprecomp::GuestMemory& memory);
 
     // Per-frame tick: detects floor transitions, proximity intel, deaths, floor clears, milestones.
     void tick(const psprecomp::GuestMemory& memory, bool in_gameplay, bool in_movie);
@@ -81,7 +81,7 @@ private:
     AsyncSessionState state_;
 
     // Menu / UI state
-    int mode_select_frames_ = 0;
+    int game_select_frames_ = 0;
     int title_frames_ = 0;
     bool async_entry_selected_ = false;
     bool async_screen_open_ = false;

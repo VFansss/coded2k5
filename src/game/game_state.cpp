@@ -120,6 +120,7 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .g_game_data = 0x09BEDCC4u,
             .g_game_flow = 0x09BEDA70u,
             .g_title_mode_select = 0x09BF2B84u,
+            .g_title_game_select = 0x09BF2B88u,
             .g_weapon_mgrs = 0x09BF3910u,
             .debug_printf = 0x08879EB8u,
             .rlv_set_rand_seed = 0x08835D84u,
@@ -142,6 +143,7 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .g_game_data = 0x09BE3444u,
             .g_game_flow = 0x09BE31F0u,
             .g_title_mode_select = 0x09BE8304u,
+            .g_title_game_select = 0x09BE8308u,
             .g_weapon_mgrs = 0x09BE9090u,
             .debug_printf = 0x08879D20u,
             .rlv_set_rand_seed = 0x08835D88u,
@@ -307,6 +309,35 @@ bool patch_disable_multiplayer(psprecomp::GuestMemory& memory, const Addresses& 
     memory.store32(confirm_va + 0x20u, addiu_decide);  // addiu v0, v0, lo(TitleDecide)
     memory.store32(confirm_va + 0x24u, 0x8C430008u);   // lw    v1, 8(v0)  (TitleDecide.fn; 0(s0)=0, 4(s0)=-1 already set)
     memory.store32(confirm_va + 0x28u, 0xAE030008u);   // sw    v1, 8(s0)
+    return true;
+}
+
+bool patch_game_select_cursor(psprecomp::GuestMemory& memory, const Addresses& addr) {
+    // Title Disp::GameSelect (New Game / Load Game / Async Online):
+    // Original sets cursor Y = (g_titleGameSelect == 0) ? 177.0f (0x43310000) : 197.0f (0x43450000).
+    // Extend linearly so index 0 -> 177.0f, 1 -> 197.0f, 2 -> 217.0f (0x43590000), letting
+    // Konami's real animated 3x3 dot cursor sit cleanly next to our 3rd Main Menu entry.
+    std::uint32_t va = 0u;
+    if (addr.edition == Edition::Europe) va = 0x0890AA6Cu;
+    else if (addr.edition == Edition::Usa) va = 0x0890A8D4u;
+    else return false;
+    if (!memory.contains(va, 28u)) return false;
+    if (memory.load32(va + 0x00u) != 0x14400004u ||  // bne   v0, r0, +4
+        memory.load32(va + 0x04u) != 0x00000000u ||  // nop
+        memory.load32(va + 0x08u) != 0x3C024331u ||  // lui   v0, 0x4331 (177.0f)
+        memory.load32(va + 0x0Cu) != 0x10000003u ||  // b     +3
+        memory.load32(va + 0x10u) != 0x4482A000u ||  // mtc1  v0, f20
+        memory.load32(va + 0x14u) != 0x3C024345u ||  // lui   v0, 0x4345 (197.0f)
+        memory.load32(va + 0x18u) != 0x4482A000u) {  // mtc1  v0, f20
+        return false;
+    }
+    memory.store32(va + 0x00u, 0x00021900u);  // sll   v1, v0, 4       (idx * 16)
+    memory.store32(va + 0x04u, 0x00021080u);  // sll   v0, v0, 2       (idx * 4)
+    memory.store32(va + 0x08u, 0x00621021u);  // addu  v0, v1, v0      (idx * 20)
+    memory.store32(va + 0x0Cu, 0x24424331u);  // addiu v0, v0, 0x4331  (0x4331 / 0x4345 / 0x4359)
+    memory.store32(va + 0x10u, 0x00021400u);  // sll   v0, v0, 16
+    memory.store32(va + 0x14u, 0x4482A000u);  // mtc1  v0, f20
+    memory.store32(va + 0x18u, 0x00000000u);  // nop
     return true;
 }
 

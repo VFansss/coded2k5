@@ -149,13 +149,14 @@ void AsyncRuntime::handle_debug_printf(psprecomp::Runtime& r, psprecomp::Allegre
     const std::uint32_t fmt_ptr = ctx.gpr[7];  // a3 = format string
     if (fmt_ptr >= kRamStart && fmt_ptr < kRamEnd) {
         const std::string fmt = r.memory().read_c_string(fmt_ptr, 48u);
-        if (fmt.rfind("Title Disp::ModeSelect", 0) == 0) {
+        if (fmt.rfind("Title Disp::GameSelect", 0) == 0) {
             std::lock_guard lock(mutex_);
-            mode_select_frames_ = 4;
-            title_frames_ = 8;
+            game_select_frames_ = 12;
+            title_frames_ = 16;
         } else if (fmt.rfind("Title ", 0) == 0) {
             std::lock_guard lock(mutex_);
-            title_frames_ = 8;
+            game_select_frames_ = 0;
+            title_frames_ = 16;
         }
     }
     ctx.pc = ctx.gpr[31];
@@ -192,13 +193,18 @@ void AsyncRuntime::toggle_screen_hotkey() {
     ++overlay_revision_;
 }
 
-std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, psprecomp::GuestMemory& memory) {
+std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, std::uint8_t& analog_y, psprecomp::GuestMemory& memory) {
     std::lock_guard lock(mutex_);
-    const std::uint32_t pressed = raw_buttons & ~prev_buttons_;
-    prev_buttons_ = raw_buttons;
+    // Synthesize edge-triggered Up/Down from analog stick too so gamepads/handhelds work identically to D-Pad.
+    std::uint32_t nav_buttons = raw_buttons;
+    if (analog_y > 192u) nav_buttons |= pspweb::pad::kDown;
+    else if (analog_y < 64u) nav_buttons |= pspweb::pad::kUp;
+    const std::uint32_t pressed = nav_buttons & ~prev_buttons_;
+    prev_buttons_ = nav_buttons;
 
-    // When the dedicated ASYNC ONLINE screen is open, intercept all buttons cleanly.
+    // When the dedicated ASYNC ONLINE screen is open, intercept all buttons and stick cleanly.
     if (async_screen_open_) {
+        analog_y = 128u;
         if ((pressed & (pspweb::pad::kCross | pspweb::pad::kStart)) != 0u) {
             if (state_.toggle_online()) {
                 save_sidecar();
@@ -206,6 +212,7 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, psprecomp::Gue
                     status_line_ = "ONLINE ASYNC ENABLED - SYNCING MONTHLY CYCLE...";
                     request_cycle_if_due(true);
                 } else {
+                    cycle_in_flight_ = false;
                     status_line_ = "OFFLINE MODE ACTIVE - 0 NETWORK CALLS";
                 }
             } else {
@@ -220,21 +227,27 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, psprecomp::Gue
         return 0u;
     }
 
-    // Main Menu (Title Disp::ModeSelect): virtual 3rd entry "ASYNC ONLINE" below Single Player & Multiplayer.
-    const bool on_mode_select = (title_ == GameTitle::CodedArms) && (mode_select_frames_ > 0);
-    if (!on_mode_select) {
-        async_entry_selected_ = false;
+    // Main Menu (Title Disp::GameSelect): native 3rd entry "ASYNC ONLINE" right below New Game / Load Game.
+    const bool on_game_select = (title_ == GameTitle::CodedArms) && (game_select_frames_ > 0);
+    if (!on_game_select) {
+        if (async_entry_selected_) {
+            async_entry_selected_ = false;
+            if (addr_.g_title_game_select != 0u && memory.contains(addr_.g_title_game_select, 4u) &&
+                memory.load32(addr_.g_title_game_select) == 2u) {
+                memory.store32(addr_.g_title_game_select, 1u);
+            }
+        }
         return raw_buttons;
     }
 
     std::uint32_t filtered = raw_buttons;
-    const std::uint32_t cur_mode = (addr_.g_title_mode_select != 0u && memory.contains(addr_.g_title_mode_select, 4u))
-                                       ? memory.load32(addr_.g_title_mode_select)
-                                       : 0u;
+    const bool has_cursor_addr = (addr_.g_title_game_select != 0u && memory.contains(addr_.g_title_game_select, 4u));
+    const std::uint32_t cur_sel = has_cursor_addr ? memory.load32(addr_.g_title_game_select) : 0u;
 
-    // Quick shortcut: Select or Triangle opens ASYNC ONLINE directly from ModeSelect.
+    // Quick shortcut: Select or Triangle opens ASYNC ONLINE directly from the Main Menu.
     if ((pressed & (pspweb::pad::kSelect | pspweb::pad::kTriangle)) != 0u) {
         async_screen_open_ = true;
+        analog_y = 128u;
         status_line_.clear();
         if (state_.online_enabled()) request_cycle_if_due(false);
         ++overlay_revision_;
@@ -242,36 +255,43 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, psprecomp::Gue
     }
 
     if (!async_entry_selected_) {
-        if (cur_mode == 1u && (pressed & pspweb::pad::kDown) != 0u) {
-            // Down from Multiplayer -> highlight 3rd item ASYNC ONLINE without wrapping to Single Player.
+        if (cur_sel == 1u && (pressed & pspweb::pad::kDown) != 0u) {
+            // Down from Load Game -> select 3rd item ASYNC ONLINE (g_titleGameSelect = 2 moves Konami's real cursor!)
             async_entry_selected_ = true;
+            if (has_cursor_addr) memory.store32(addr_.g_title_game_select, 2u);
             filtered &= ~pspweb::pad::kDown;
+            analog_y = 128u;
             ++overlay_revision_;
         }
     } else {
+        if (has_cursor_addr) memory.store32(addr_.g_title_game_select, 2u);
         if ((pressed & pspweb::pad::kUp) != 0u) {
-            // Up from ASYNC ONLINE -> return to Multiplayer.
+            // Up from ASYNC ONLINE -> return cleanly to Load Game.
             async_entry_selected_ = false;
+            if (has_cursor_addr) memory.store32(addr_.g_title_game_select, 1u);
             filtered &= ~pspweb::pad::kUp;
+            analog_y = 128u;
             ++overlay_revision_;
         } else if ((pressed & pspweb::pad::kDown) != 0u) {
-            // Down from ASYNC ONLINE -> wrap cleanly to Single Player.
-            async_entry_selected_ = false;
-            if (addr_.g_title_mode_select != 0u && memory.contains(addr_.g_title_mode_select, 4u)) {
-                memory.store32(addr_.g_title_mode_select, 0u);
-            }
+            // Already at bottom entry (match Coded Arms non-wrapping menu feel).
             filtered &= ~pspweb::pad::kDown;
-            ++overlay_revision_;
+            analog_y = 128u;
         } else if ((pressed & (pspweb::pad::kCross | pspweb::pad::kStart)) != 0u) {
             // Confirm on ASYNC ONLINE -> open dedicated ASYNC ONLINE screen!
             async_screen_open_ = true;
+            analog_y = 128u;
             status_line_.clear();
             if (state_.online_enabled()) request_cycle_if_due(false);
             filtered &= ~(pspweb::pad::kCross | pspweb::pad::kStart);
             ++overlay_revision_;
+        } else if ((pressed & pspweb::pad::kCircle) != 0u) {
+            // Circle returns to Press Start cleanly.
+            async_entry_selected_ = false;
+            if (has_cursor_addr) memory.store32(addr_.g_title_game_select, 1u);
         } else {
-            // Prevent accidental confirm on Multiplayer while ASYNC ONLINE is highlighted.
-            filtered &= ~(pspweb::pad::kCross | pspweb::pad::kStart);
+            // Block accidental confirm / stick drift while ASYNC ONLINE is selected.
+            filtered &= ~(pspweb::pad::kCross | pspweb::pad::kStart | pspweb::pad::kDown);
+            analog_y = 128u;
         }
     }
     return filtered;
@@ -280,7 +300,7 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, psprecomp::Gue
 void AsyncRuntime::tick(const psprecomp::GuestMemory& memory, bool in_gameplay, bool in_movie) {
     std::lock_guard lock(mutex_);
 
-    if (mode_select_frames_ > 0) --mode_select_frames_;
+    if (game_select_frames_ > 0) --game_select_frames_;
     if (title_frames_ > 0) --title_frames_;
     if (intel_frames_left_ > 0) --intel_frames_left_;
 
@@ -566,7 +586,7 @@ bool AsyncRuntime::render_overlay(bool show_desktop_online_pill, int desktop_fps
     std::lock_guard lock(mutex_);
     AsyncOverlayView view;
     view.show_async_screen = async_screen_open_;
-    view.show_main_menu_entry = (!async_screen_open_ && title_ == GameTitle::CodedArms && mode_select_frames_ > 0);
+    view.show_main_menu_entry = (!async_screen_open_ && title_ == GameTitle::CodedArms && game_select_frames_ > 0);
     view.main_menu_entry_selected = async_entry_selected_;
     view.show_desktop_online_pill = show_desktop_online_pill;
     view.desktop_fps = desktop_fps;

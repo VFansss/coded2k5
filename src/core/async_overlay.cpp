@@ -25,6 +25,8 @@ constexpr Glyph kFont[] = {
     {'!', {0x00, 0x00, 0x5F, 0x00, 0x00}},
     {'#', {0x14, 0x7F, 0x14, 0x7F, 0x14}},
     {'%', {0x23, 0x13, 0x08, 0x64, 0x62}},
+    {'&', {0x36, 0x49, 0x55, 0x22, 0x50}},
+    {'\'', {0x00, 0x05, 0x03, 0x00, 0x00}},
     {'(', {0x00, 0x1C, 0x22, 0x41, 0x00}},
     {')', {0x00, 0x41, 0x22, 0x1C, 0x00}},
     {'*', {0x14, 0x08, 0x3E, 0x08, 0x14}},
@@ -135,20 +137,25 @@ public:
         }
     }
 
-    void draw_text(int x, int y, std::string_view text, Color c, int scale = 1) {
+    void draw_text_xy(int x, int y, std::string_view text, Color c, int scale_x, int scale_y, int advance_x = 0) {
         int cur_x = x;
+        const int step = advance_x > 0 ? advance_x : (6 * scale_x);
         for (const char ch : text) {
             const std::uint8_t* cols = lookup_glyph(ch);
             for (int col = 0; col < 5; ++col) {
                 const std::uint8_t bits = cols[col];
                 for (int row = 0; row < 7; ++row) {
                     if ((bits & (1u << row)) != 0u) {
-                        fill_rect(cur_x + col * scale, y + row * scale, scale, scale, c);
+                        fill_rect(cur_x + col * scale_x, y + row * scale_y, scale_x, scale_y, c);
                     }
                 }
             }
-            cur_x += 6 * scale;
+            cur_x += step;
         }
+    }
+
+    void draw_text(int x, int y, std::string_view text, Color c, int scale = 1) {
+        draw_text_xy(x, y, text, c, scale, scale);
     }
 
     int text_width(std::string_view text, int scale = 1) const {
@@ -210,9 +217,10 @@ void draw_async_screen(Canvas& cv, const AsyncOverlayView& view) {
     cv.draw_text(bx + 10, by + 9, "MONTHLY CYCLE: " + month_str, Color{110, 255, 180, 255}, 1);
     cv.draw_text(bx + 215, by + 9, "SEED: " + seed_str, Color{255, 235, 130, 255}, 1);
 
+    const char* sync_label = !view.online_enabled ? "OFFLINE" : (view.sync_in_flight ? "UPDATING" : (view.cycle.synced ? "LIVE" : "LOCAL"));
     cv.draw_text(bx + 10, by + 24, "EXPIRES IN: " + timer_str, Color{190, 245, 220, 255}, 1);
-    cv.draw_text(bx + 215, by + 24, "SYNC: " + std::string(view.sync_in_flight ? "UPDATING" : (view.cycle.synced ? "LIVE" : "LOCAL")),
-                 view.cycle.synced ? Color{0, 245, 135, 255} : Color{165, 195, 180, 255}, 1);
+    cv.draw_text(bx + 215, by + 24, std::string("SYNC: ") + sync_label,
+                 (view.online_enabled && view.cycle.synced) ? Color{0, 245, 135, 255} : Color{165, 195, 180, 255}, 1);
 
     const std::string ghosts_line = "MONTHLY GHOSTS SAVED: " + std::to_string(view.cycle.total_echoes) +
                                     "   AGENTS: " + std::to_string(view.cycle.unique_agents);
@@ -258,30 +266,27 @@ void draw_async_screen(Canvas& cv, const AsyncOverlayView& view) {
 }
 
 void draw_main_menu_entry(Canvas& cv, const AsyncOverlayView& view) {
-    // Styled after Coded Arms' cyber-green Title ModeSelect bar, placed cleanly below Multiplayer.
-    constexpr int x = 148;
-    constexpr int y = 212;
-    constexpr int w = 184;
-    constexpr int h = 24;
+    // Matches Coded Arms' native Title Disp::GameSelect typography and palette:
+    //   Row 0 "New Game"     : x=210, y=177
+    //   Row 1 "Load Game"    : x=210, y=197
+    //   Row 2 "Async Online" : x=210, y=217 (20px spacing, 1x2 tall condensed phosphor font,
+    //                          Konami exact colors: #77FFAC unselected, #FFA737 selected,
+    //                          with Konami's own real animated 3x3 dot cursor at x=194..206!)
+    constexpr int x = 210;
+    constexpr int y = 216;
     const bool sel = view.main_menu_entry_selected;
+    const Color fg = sel ? Color{255, 167, 55, 255} : Color{119, 255, 172, 245};
+    const Color shadow{0, 12, 8, 170};
 
-    cv.fill_rect(x, y, w, h, sel ? Color{0, 76, 46, 235} : Color{5, 20, 15, 205});
-    cv.draw_rect(x, y, w, h, sel ? Color{0, 255, 140, 255} : Color{0, 165, 95, 185});
-    // Cyber corner ticks matching Coded Arms HUD brackets
-    cv.fill_rect(x, y, 6, 2, Color{0, 255, 140, 255});
-    cv.fill_rect(x + w - 6, y + h - 2, 6, 2, Color{0, 255, 140, 255});
+    cv.draw_text_xy(x + 1, y + 1, "ASYNC ONLINE", shadow, 1, 2, 7);
+    cv.draw_text_xy(x, y, "ASYNC ONLINE", fg, 1, 2, 7);
 
-    if (sel) {
-        cv.draw_text(x + 8, y + 8, ">", Color{140, 255, 195, 255}, 1);
-    }
-    cv.draw_text(x + 18, y + 8, "ASYNC ONLINE",
-                 sel ? Color{225, 255, 238, 255} : Color{145, 225, 185, 230}, 1);
-
-    // Compact live ON/OFF dot inside the menu item
+    // Subtle live status tag to the right of the entry ("● ON" / "OFF")
     const bool on = view.online_enabled;
-    cv.fill_circle(x + w - 42, y + 12, 3, on ? Color{0, 255, 130, 255} : Color{120, 140, 135, 220});
-    cv.draw_text(x + w - 34, y + 8, on ? "ON" : "OFF",
-                 on ? Color{110, 255, 180, 255} : Color{165, 180, 175, 220}, 1);
+    const int tag_x = x + 12 * 7 + 8;
+    cv.fill_circle(tag_x + 2, y + 6, 2, on ? Color{0, 255, 130, 255} : Color{125, 155, 145, 200});
+    cv.draw_text(tag_x + 8, y + 3, on ? "ON" : "OFF",
+                 on ? Color{119, 255, 172, 235} : Color{145, 175, 165, 200}, 1);
 }
 
 void draw_desktop_online_pill(Canvas& cv, const AsyncOverlayView& view) {

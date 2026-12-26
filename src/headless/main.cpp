@@ -358,8 +358,21 @@ int run(const Options& o) {
     }).detach();
 
     std::vector<std::uint8_t> rgba(kWidth * kHeight * 4);
+    std::vector<std::uint8_t> ov_rgba;
     const auto take_picture = [&](const std::filesystem::path& file) {
         kernel.ge_worker().call([&] { kernel.read_framebuffer(rgba.data()); });
+        if (session.title() == coded2k5::GameTitle::CodedArms &&
+            session.async().render_overlay(true, o.target_fps, ov_rgba) &&
+            ov_rgba.size() == rgba.size()) {
+            for (std::size_t i = 0; i < rgba.size(); i += 4u) {
+                const int sa = ov_rgba[i + 3u];
+                if (sa == 0) continue;
+                const int inv = 255 - sa;
+                rgba[i + 0u] = static_cast<std::uint8_t>((ov_rgba[i + 0u] * sa + rgba[i + 0u] * inv) / 255);
+                rgba[i + 1u] = static_cast<std::uint8_t>((ov_rgba[i + 1u] * sa + rgba[i + 1u] * inv) / 255);
+                rgba[i + 2u] = static_cast<std::uint8_t>((ov_rgba[i + 2u] * sa + rgba[i + 2u] * inv) / 255);
+            }
+        }
         write_ppm(file, rgba);
     };
 

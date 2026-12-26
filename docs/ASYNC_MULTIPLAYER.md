@@ -75,7 +75,7 @@ floor_seed = mix32(fnv1a32("coded2k5:floor:v1:" + month_id + ":" + game + ":" + 
 ## 4. In-Game Main Menu & HUD UX
 
 ### Main Menu extra entry (`ASYNC ONLINE`)
-- Styled in *Coded Arms*'s cyber-green matrix aesthetic directly inside the game's Main Menu (`Title Disp::ModeSelect` — repurposing/extending the menu entry cleanly alongside `Single Player`).
+- Styled natively in *Coded Arms*'s exact Main Menu (`Title Disp::GameSelect` — `New Game` / `Load Game` / `ASYNC ONLINE ● ON`), matching Konami's condensed phosphor-green `#77FFAC` / amber-orange `#FFA737` typography and extending the cursor Y calculation (`patch_game_select_cursor`) so Konami's real animated 3×3 pixel-dot cursor slides directly onto `ASYNC ONLINE`.
 - Selecting **`ASYNC ONLINE`** opens a dedicated in-game overlay screen containing:
   1. **Concise explanation:** 2–3 crisp lines explaining Offline vs Online Async (monthly shared seeds, other agents' death & discovery echoes, zero cheats, zero real-time lag).
   2. **Monthly Cycle Info:**
