@@ -103,13 +103,14 @@ int main() {
         return 1;
     }
 
-    // True 60 FPS in-level: updates both g_system (interval=1, 60 FPS) and ObjMgr timescale (0.5, 2.0)
+    // True 60 FPS in-level: updates g_system (interval=1, 60 FPS) and ObjMgr timescale (0.5, 2.0, 0.25)
     mem.store32(kSys + 0x10u, 3u);  // 20 FPS in-level
     coded2k5::apply_frame_rate(mem, addr, 60);
     if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 1u ||
         mem.load32(kSys + 0x0Cu) != 60u ||
         std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x158u)) - 0.5f) > 1e-4f ||
-        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x15Cu)) - 2.0f) > 1e-4f) {
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x15Cu)) - 2.0f) > 1e-4f ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x160u)) - 0.25f) > 1e-4f) {
         std::cerr << "in-level 60 FPS timescale failed\n";
         return 1;
     }

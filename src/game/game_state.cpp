@@ -220,8 +220,10 @@ void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int
         if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
             const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
             if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
-                store_f32(memory, mgr + 0x158u, 30.0f / eff_fps);
-                store_f32(memory, mgr + 0x15Cu, eff_fps / 30.0f);
+                const float dt = 30.0f / eff_fps;
+                store_f32(memory, mgr + 0x158u, dt);             // timescale (0.5f at 60 FPS)
+                store_f32(memory, mgr + 0x15Cu, eff_fps / 30.0f); // inv_timescale (2.0f at 60 FPS)
+                store_f32(memory, mgr + 0x160u, dt * dt);         // timescale^2 (0.25f at 60 FPS, gravity/jump!)
             }
         }
     } else {
@@ -236,8 +238,10 @@ void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int
         if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
             const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
             if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
-                store_f32(memory, mgr + 0x158u, 30.0f / static_cast<float>(orig_fps));
+                const float dt = 30.0f / static_cast<float>(orig_fps);
+                store_f32(memory, mgr + 0x158u, dt);
                 store_f32(memory, mgr + 0x15Cu, static_cast<float>(orig_fps) / 30.0f);
+                store_f32(memory, mgr + 0x160u, dt * dt);
             }
         }
     }

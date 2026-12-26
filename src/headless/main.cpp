@@ -62,6 +62,7 @@ struct Options {
     bool debug = false;
     bool dev_flags = false;
     bool autoplay = false;
+    bool jump_test = false;
     bool debug_clear = false;
     bool debug_ending = false;
     int target_sector = 0;
@@ -107,6 +108,7 @@ bool parse(int argc, char** argv, Options& o) {
         else if (flag == "--debug") o.debug = value != "0";
         else if (flag == "--dev-flags") o.dev_flags = value != "0";
         else if (flag == "--autoplay") o.autoplay = value != "0";
+        else if (flag == "--jump-test") o.jump_test = value != "0";
         else if (flag == "--debug-clear") o.debug_clear = value != "0";
         else if (flag == "--debug-ending") o.debug_ending = value != "0";
         else if (flag == "--sector") o.target_sector = std::stoi(value);
@@ -250,6 +252,34 @@ struct Autoplay {
             if (o.debug) {
                 coded2k5::apply_debug_god_mode(mem, addr);
                 coded2k5::apply_debug_inf_ammo(mem, addr);
+            }
+
+            if (o.jump_test) {
+                static float base_y = 0.0f;
+                static float max_dy = 0.0f;
+                if (gameplay_frames == 1) {
+                    base_y = tel.y;
+                    max_dy = 0.0f;
+                }
+                if (gameplay_frames >= 31 && gameplay_frames <= 45) pad.buttons |= 0x0100u;  // L = Jump
+                const float dy = tel.y - base_y;
+                if (dy > max_dy) max_dy = dy;
+                if (gameplay_frames >= 28 && gameplay_frames <= 110 && (gameplay_frames % 3 == 0 || dy > 0.05f)) {
+                    std::cout << "[jump] gf=" << gameplay_frames << " y=" << tel.y << " dy=" << dy
+                              << " max_dy=" << max_dy << std::endl;
+                }
+                if (gameplay_frames == 29 || gameplay_frames == 34 || gameplay_frames == 42) {
+                    std::uint32_t pl = 0;
+                    if (coded2k5::player_in_control(mem, addr, pl)) {
+                        if (const auto* ptr = mem.raw_pointer(pl, 0x960u)) {
+                            const std::string p = "work/player_" + std::to_string(o.target_fps) + "_" +
+                                                  std::to_string(gameplay_frames) + ".bin";
+                            std::ofstream out(p, std::ios::binary);
+                            out.write(reinterpret_cast<const char*>(ptr), 0x960);
+                        }
+                    }
+                }
+                return;
             }
 
             float dist = 0.0f;
