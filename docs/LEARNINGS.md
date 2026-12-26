@@ -6,13 +6,46 @@ Hard-won lessons and architectural decisions for **coded2k5** (*Coded Arms*, PSP
 
 ### Shared PSP host via `hell2k` submodule + Region JIT (**Important**, **Reusable**)
 - **Decision:** Link `src/third_party/hell2k` (pinned to `497445af`) as `hell2k_host` with ordered patches in `patches/`, and use `bomb2k5`'s MIT-licensed Region JIT (`src/jit/`) instead of `hell2k`'s block-based PSP-V-JIT.
-- **Reason:** Inspecting `PSP_GAME/SYSDIR/BOOT.BIN` of *Coded Arms* (`ULES-00124`) confirmed it is a single unencrypted relocatable PRX module (`Coded_Arms`, `.text` 2.28 MB, 201 imports across 24 libraries) with **no code overlays**. Region JIT compiles whole functions (loops with `br_table` and direct forward branches) to both WebAssembly and ARM64 from one translator, achieving full speed on 3D titles (`bomb2k5`) where per-block JIT fell back frequently to the interpreter.
+- **Reason:** Inspecting `PSP_GAME/SYSDIR/BOOT.BIN` of *Coded Arms* (`ULES-00124`) confirmed it is a single unencrypted relocatable PRX module (`Coded_Arms`, `.text` 2.28 MB, 201 imports across 24 libraries) with **no code overlays**. Region JIT compiles whole functions (loops with `br_table` and direct forward branches) to both WebAssembly and ARM64 from one translator, achieving full speed on 3D titles where per-block JIT falls back frequently to the interpreter.
 
-### Target edition: Europe `ULES-00124` (**Important**)
-- **Decision:** Primary target is *Coded Arms (Europe) (En,Fr,De,Es,It)* (`ULES-00124`, v1.00, ISO SHA-256 `1f62f4056c2d9698f819ca73237b0c7504d83cb9a80e9c87d66567870c57ade1`).
-- **Note:** `PSPRecomp-Research` documented the USA edition (`ULUS-10019`), whose `.text` size is `0x22C740` vs EU's `0x23322C`. All memory addresses for hooks (player yaw/pitch, frame rate, in-control state) must be located and byte-verified for `ULES-00124` rather than copied blindly from `ULUS-10019`.
+### Target edition: Europe `ULES-00124` + USA `ULUS-10019` (**Important**)
+- **Decision:** Primary target is *Coded Arms (Europe) (En,Fr,De,Es,It)* (`ULES-00124`, v1.00, ISO SHA-256 `1f62f4056c2d9698f819ca73237b0c7504d83cb9a80e9c87d66567870c57ade1`), with automatic byte-verified fallback support for USA (`ULUS-10019`).
+- **Verified offsets:** EU `.text` is shifted `+0x198` (`0x23322C` vs US `0x22C740`) and `.bss` is shifted `+0xA880` relative to US:
+  - `System_SetFrameInterval`: EU `0x08879FF8` / US `0x08879E60`
+  - `Player_StateMain`: EU `0x0889C8E8` / US `0x0889C750`
+  - `g_system`: EU `0x09BD2004` / US `0x09BC7784`
+  - `g_players`: EU `0x09BD38F4` / US `0x09BC9074` (`+0x51C` yaw rad, `+0x524` pitch rad ±1.309f)
+  - `g_gameScene`: EU `0x09BEDA08` / US `0x09BE3188`
+  - `kRadarTask`: EU `0x09BEDCB4` / US `0x09BE3434`
 
-## Confirmed facts (`ULES-00124`)
+## Runtime bring-up lessons (`patches/0017`–`0020`)
+
+### 1. User callbacks & UMD notification (`patches/0017-callbacks-and-umd.patch`) (**Reusable**)
+- **Symptom:** Coded Arms hung after 3 display flips waiting for UMD readiness.
+- **Root cause:** `hell2k` stubbed `sceUmdRegisterUMDCallBack` and never delivered real MIPS user callbacks during `sceKernelCheckCallback` / `*CB` wait syscalls.
+- **Fix:** Implement real MIPS callback invocation and immediately deliver UMD state `0x22` (`PSP_UMD_PRESENT | PSP_UMD_READY`) on `sceUmdActivate`.
+
+### 2. Async I/O timing race on font loading (`patches/0018-async-io-timing.patch`) (**Reusable**)
+- **Symptom:** Secondary font task dereferenced `0x3D000000` (uninitialized pointer) during boot.
+- **Root cause:** Instant 0-latency `sceIoOpenAsync` / `sceIoReadAsync` caused a secondary loading thread to outrun the master font initializer.
+- **Fix:** Model realistic UMD async completion latency (4 ms open + 8 MB/s read), matching PPSSPP's async I/O timing.
+
+### 3. MPEG ringbuffer drain without decoder (`patches/0019-mpeg-drain-without-decoder.patch`) (**Reusable**)
+- **Symptom:** `opening.pmf` `readThread` busy-spun on `sceMpegRingbufferAvailableSize == 0` and deadlocked when no H.264/ATRAC3+ movie decoder was attached.
+- **Fix:** Drain both video and audio queues when no decoder is attached, and yield 500 us in `coded_arms.cpp` when the ringbuffer is full.
+
+### 4. GE bicubic Bezier patch tessellation (`patches/0020-ge-bezier.patch`) (**Reusable**)
+- **Symptom:** Cyber-grid and curved geometry in Coded Arms uses GE command `0x05` (4x4 bicubic Bezier patches).
+- **Fix:** Implement clean-room GE `0x05` Bezier tessellation in both the software renderer and GL/WebGL2/GLES3 backend.
+
+### 5. 60 FPS pacing vs in-level physics (**Important**)
+- **Finding:** Forcing `g_system + 0x10 = 1` globally (the PPSSPP 60 FPS cheat) makes menus 60 FPS cleanly but accelerates in-level movement 3x because movement steps per rendered frame.
+- **Solution:** Keep host frame presentation, Smooth Aim, and menus at 60 Hz (`interval = 1` outside gameplay) while restoring authentic in-level physics pacing (`interval = 3` when `player_in_control()` is active).
+
+### 6. `WaveData.bin` KSS Wave Link Data format
+- **Finding:** `WaveData.bin` uses header magic `KSS ` with a bank table at `+0x40`. Banks 1–5 (`cnt == 2`, 1.0–1.8 MB each) are stereo Sony VAG ADPCM BGM tracks, decoded cleanly by both `src/core/kss_player.cpp` and `web/kss_music.js`.
+
+## Confirmed disc facts (`ULES-00124`)
 
 - `UMD_DATA.BIN`: `ULES-00124|18AF588988526506|0001|G`
 - `PARAM.SFO`: `DISC_ID=ULES00124`, `DISC_VERSION=1.00`, `TITLE=CODED ARMS`, `PSP_SYSTEM_VER=1.50`

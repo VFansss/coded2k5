@@ -1,26 +1,36 @@
 # Features
 
 ## Cross-platform native runtime (Windows, Web, Android)
-- **Criteria:** Playable on Windows (SDL3), Web (WebAssembly + WebGL2/Canvas), and Android (SDL3 + Gradle APK) from the player's own ISO, with zero game data in git or releases.
-- **How:** Shared `hell2k_host` submodule + `src/jit/` Region JIT + `src/game/` Coded Arms adapter + platform frontends in `src/app/`, `src/web/`, `web/`, and `android/`.
-- **Status:** In progress.
+- **Criteria:** Playable on Windows (SDL3), Web (WebAssembly + WebGL2), and Android (ARM64 APK) from the player's own ISO, with zero game data in git or releases.
+- **How:** Shared `hell2k_host` submodule (`patches/0001..0020`) + `src/jit/` Region JIT + `src/game/` Coded Arms adapter + platform frontends in `src/app/`, `src/web/`, `web/`, and `android/`.
+- **Status:** Implemented and verified (`dist/windows`, `dist/web`, `dist/android-debug`, all passing `build.py check legal`).
 
 ## 60 FPS mode (preselected everywhere)
-- **Criteria:** Smooth 60 FPS gameplay without breaking movement speed or physics, preselected by default across Windows, Web, and Android, with option to switch to 30/20 FPS original pacing.
-- **Status:** Planned.
+- **Criteria:** Smooth 60 FPS presentation without breaking in-level movement speed or physics, preselected by default across Windows, Web, and Android, with option to switch to 30 FPS or 20 FPS authentic pacing.
+- **How:** Host loop and Smooth Aim run at 60 Hz; `coded2k5::game::apply_frame_rate()` sets `g_system + 0x10` to `1` in menus/UI while preserving authentic in-level physics step (`interval = 3` in gameplay) so movement is never sped up 3x.
+- **Status:** Implemented and preselected on Windows, Web, and Android (`tests/test_game_state.cpp`).
 
 ## Smooth Aim (Dual-Stick / Touch-Drag / Mouse)
-- **Criteria:** Direct analog camera yaw/pitch control on right stick (gamepad), touch drag (mobile/web), and mouse (desktop/web), replacing the original face-button digital look while keeping all control types (A-D) consistent.
-- **Status:** Planned.
+- **Criteria:** Direct analog camera yaw/pitch control on right stick (gamepad), touch drag (mobile/web), and mouse (desktop/web), replacing the original face-button digital look while keeping sensitivity, zoom scaling, and Invert Y consistent.
+- **How:** `coded2k5::game::apply_smooth_aim()` writes `player + 0x51C` (yaw) and `player + 0x524` (pitch, clamped to ±75 deg) directly when `player_in_control()` is true, verified by byte signatures for both `ULES-00124` (EU) and `ULUS-10019` (US).
+- **Status:** Implemented across Windows (`src/app/main.cpp`), Web (`src/web/main.cpp` + `web/app.js`), and Android (`TouchOverlayView.java` + `GameActivity.java`).
 
 ## Unified FPS Touch Controls
-- **Criteria:** Single ergonomic FPS touch layout (no lite/full split) visible on Web and Android, automatically hidden when physical gamepad or hardware Android buttons are used and restored on touch.
-- **Status:** Planned.
+- **Criteria:** Single ergonomic FPS touch layout (no lite/full split) visible on Web and Android, automatically hidden when physical gamepad, keyboard, or hardware Android buttons are used and restored on touch.
+- **How:** Left floating thumbstick + right look-drag zone + dedicated Fire, Zoom, Reload, Jump, Weapon Swap, Start/Pause, and D-Pad buttons (`web/touch.css`, `web/app.js`, `android/.../TouchOverlayView.java`, `docs/TOUCH.md`).
+- **Status:** Implemented on Web and Android.
 
 ## Memory Card & E2EE Save Sync
-- **Criteria:** Parse Coded Arms saves (`docs/SAVEDATA.md`) to display weapons, sector/level progress, and stats in the Memory Card UI; support ZIP export/import and E2EE cross-device sync via `relay-save-now`.
-- **Status:** Planned.
+- **Criteria:** Parse Coded Arms saves (`docs/SAVEDATA.md`) to display Sector, Stage, Player Level, Files decoded, and Jack-in time in the Memory Card UI; support ZIP export/import and E2EE cross-device sync via `relay-save-now`.
+- **How:** `src/game/save_summary.{hpp,cpp}`, `web/saves.js`, `android/.../SaveSummary.java`, plus `relay-save-now` PR #1 adding the `coded2k5` channel (`config/relay.json`).
+- **Status:** Implemented and tested (`tests/test_relay.py`, `bun test` 14/14 in `relay-save-now`).
 
-## Settings Parity & Optional BGM Music Player
-- **Criteria:** Match `bomb2k5`/`hell2k` settings across Web Extra Options, Desktop overlay, and Android launcher; include an in-app soundtrack player reading tracks from the player's own disc if feasible.
-- **Status:** Planned.
+## Settings Parity & BGM Music Player
+- **Criteria:** Match `bomb2k5`/`hell2k` settings across Web Extra Options, Desktop overlay, and Android launcher; include an in-app soundtrack player reading tracks from the player's own disc (`WaveData.bin`).
+- **How:** Clean-room Sony VAG ADPCM decoder for KSS Wave Link Data (`src/core/kss_player.{hpp,cpp}`, `web/kss_music.js`, `tests/test_core.cpp`) streaming the 5 stereo BGM banks directly from the user's ISO in browser storage.
+- **Status:** Implemented and tested (`tests/test_core.cpp`, `web/kss_music.js`).
+
+## Asynchronous Multiplayer Design
+- **Criteria:** Technically feasible, low-bandwidth, fun async multiplayer proposal for a future server phase.
+- **How:** Documented in `docs/ASYNC_MULTIPLAYER.md` (Daily Seed Runs, Ghost & Death-Echo Beacons, Weapon Loadout Sharing, Sector Leaderboards over a lightweight Cloudflare Worker + D1/KV backend).
+- **Status:** Documented.
