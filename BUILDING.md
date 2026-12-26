@@ -49,3 +49,10 @@ Run `py build.py install tools` to check for missing tools, and `py build.py pro
 - `build.py chain check-all` — run legal, Python, and C++ checks
 - `build.py chain build-run-windows` / `build-run-linux` / `build-run-macos` / `build-run-web` — build and launch in one step
 - `build.py chain for-testing` / `for-release` / `for-private` — batch groups from `config/build-for.json` (`for-private` builds all private targets into `private/` and is never published)
+
+## Android release signing
+
+Every public Android release APK must be signed with the same key so updates preserve player saves. Keep the keystore strictly outside git with an offline backup.
+
+- **Local builds (`build android` and `build android-private`):** place `coded2k5-release.jks` and `signing.properties` in `~/.coded2k5-signing/` with `coded2k5.android.keystore.path`, `coded2k5.android.keystore.password`, `coded2k5.android.key.alias`, and `coded2k5.android.key.password`. The matching uppercase `_`-separated environment variables override the file.
+- **GitHub Actions (`release.yml`):** configure repository secrets `CODED2K5_ANDROID_KEYSTORE_BASE64`, `CODED2K5_ANDROID_KEYSTORE_PASSWORD`, `CODED2K5_ANDROID_KEY_ALIAS`, and `CODED2K5_ANDROID_KEY_PASSWORD`.
