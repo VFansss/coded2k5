@@ -312,6 +312,8 @@ def stage_page(folder: Path) -> None:
             shutil.copy2(path, folder)
     if (ROOT / "media" / "logo.svg").is_file():
         shutil.copy2(ROOT / "media" / "logo.svg", folder / "icon.svg")
+    if (ROOT / "media" / "social-preview.svg").is_file():
+        shutil.copy2(ROOT / "media" / "social-preview.svg", folder / "social-preview.svg")
     (folder / "index.html").write_text(page, encoding="utf-8", newline="\n")
     (folder / "theme.css").write_text(theme, encoding="utf-8", newline="\n")
     for name, source in WEB_FROM_HELL2K.items():

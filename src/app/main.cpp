@@ -1,0 +1,423 @@
+// coded2k5 native app: SDL3 window, input (mouse/gamepad smooth aim, unified FPS keys),
+// OpenGL/GLES/software renderer, H.264 movies, 44.1 kHz audio, and 60 Hz pacing.
+#ifdef __ANDROID__
+#include "android.hpp"
+#endif
+#include "audio.hpp"
+#include "player_files.hpp"
+#include "region_jit.hpp"
+#include "screen.hpp"
+#include "session.hpp"
+#include "settings.hpp"
+#include "system_movie_decoder.hpp"
+#include "version.hpp"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <string>
+
+namespace {
+
+namespace fs = std::filesystem;
+using Clock = std::chrono::steady_clock;
+
+constexpr std::chrono::nanoseconds kVblank{16'683'333};  // 59.94 Hz PSP cadence
+
+fs::path from_utf8(const char* text) { return fs::path(reinterpret_cast<const char8_t*>(text)); }
+
+struct Options {
+    fs::path disc;
+    fs::path data;
+    fs::path iso;
+    coded2k5::Screen::Options screen;
+    int frames = 0;
+    int target_fps = 60;
+    bool skip_intro = false;
+    bool jit = regionjit::available();
+    bool smooth_aim = true;
+};
+
+bool parse_args(int argc, char** argv, Options& o) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string flag = argv[i];
+        if (flag == "--hidden") { o.screen.hidden = true; continue; }
+        if (flag == "--software") { o.screen.software = true; continue; }
+        if (flag == "--skip-intro") { o.skip_intro = true; continue; }
+        if (flag[0] != '-') { o.iso = from_utf8(argv[i]); continue; }
+        if (++i >= argc) return false;
+        const char* val = argv[i];
+        if (flag == "--disc") o.disc = from_utf8(val);
+        else if (flag == "--data") o.data = from_utf8(val);
+        else if (flag == "--frames") o.frames = std::atoi(val);
+        else if (flag == "--fps") o.target_fps = std::atoi(val);
+        else if (flag == "--scale") o.screen.scale = std::atoi(val);
+        else if (flag == "--jit") o.jit = std::atoi(val) != 0;
+        else if (flag == "--smooth-aim") o.smooth_aim = std::atoi(val) != 0;
+        else return false;
+    }
+    return true;
+}
+
+#if !defined(__ANDROID__)
+bool ask_for_iso(SDL_Window* window, const fs::path& disc) {
+    static std::string chosen;
+    static std::atomic<bool> answered{false};
+    answered = false;
+    chosen.clear();
+    const SDL_DialogFileFilter filter{"PSP Disc Image (*.iso)", "iso"};
+    SDL_ShowOpenFileDialog(
+        [](void*, const char* const* files, int) {
+            if (files && files[0]) chosen = files[0];
+            answered = true;
+        },
+        nullptr, window, &filter, 1, nullptr, false);
+
+    while (!answered.load()) {
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_QUIT) return false;
+            if (ev.type == SDL_EVENT_DROP_FILE && ev.drop.data) {
+                chosen = ev.drop.data;
+                answered = true;
+            }
+        }
+        SDL_Delay(16);
+    }
+    if (chosen.empty()) return false;
+    std::string err;
+    if (!coded2k5::import_iso(from_utf8(chosen.c_str()), disc, err)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "coded2k5", err.c_str(), window);
+        return false;
+    }
+    return true;
+}
+#endif
+
+coded2k5::Pad read_input(SDL_Gamepad* gamepad, bool gameplay, bool mouse_captured,
+                         float mouse_dx, float mouse_dy, const coded2k5::Settings& settings,
+                         bool& physical_used) {
+    coded2k5::Pad pad;
+    pad.invert_y = settings.invert_y;
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const bool alt = (SDL_GetModState() & SDL_KMOD_ALT) != 0;
+
+    int lx = 0, ly = 0;
+    float aim_dx = 0.0f, aim_dy = 0.0f;
+
+    if (!alt) {
+        if (gameplay) {
+            // Modern FPS layout: WASD move, Mouse/Arrows aim, Space jump, LMB/Ctrl fire, RMB/Z zoom, R reload, Q/E weapons
+            if (keys[SDL_SCANCODE_W]) ly -= 127;
+            if (keys[SDL_SCANCODE_S]) ly += 127;
+            if (keys[SDL_SCANCODE_A]) lx -= 127;
+            if (keys[SDL_SCANCODE_D]) lx += 127;
+            if (keys[SDL_SCANCODE_SPACE]) pad.buttons |= pspweb::pad::kL;
+            if (keys[SDL_SCANCODE_LCTRL]) pad.buttons |= pspweb::pad::kR;
+            if (keys[SDL_SCANCODE_Z]) pad.buttons |= pspweb::pad::kUp;
+            if (keys[SDL_SCANCODE_R]) pad.buttons |= pspweb::pad::kDown;
+            if (keys[SDL_SCANCODE_Q]) pad.buttons |= pspweb::pad::kLeft;
+            if (keys[SDL_SCANCODE_E]) pad.buttons |= pspweb::pad::kRight;
+            if (keys[SDL_SCANCODE_TAB] || keys[SDL_SCANCODE_M]) pad.buttons |= pspweb::pad::kSelect;
+            if (keys[SDL_SCANCODE_RETURN]) pad.buttons |= pspweb::pad::kStart;
+
+            const float key_turn = 0.045f * settings.aim_sensitivity;
+            if (keys[SDL_SCANCODE_LEFT]) aim_dx += key_turn;
+            if (keys[SDL_SCANCODE_RIGHT]) aim_dx -= key_turn;
+            if (keys[SDL_SCANCODE_UP]) aim_dy -= key_turn * 0.75f;
+            if (keys[SDL_SCANCODE_DOWN]) aim_dy += key_turn * 0.75f;
+
+            if (mouse_captured) {
+                const SDL_MouseButtonFlags mb = SDL_GetMouseState(nullptr, nullptr);
+                if (mb & SDL_BUTTON_LMASK) pad.buttons |= pspweb::pad::kR;
+                if (mb & SDL_BUTTON_RMASK) pad.buttons |= pspweb::pad::kUp;
+                const float mouse_scale = 0.0032f * settings.aim_sensitivity;
+                aim_dx -= mouse_dx * mouse_scale;
+                aim_dy += mouse_dy * mouse_scale;
+            }
+        } else {
+            // Menu layout
+            if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) pad.buttons |= pspweb::pad::kUp;
+            if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) pad.buttons |= pspweb::pad::kDown;
+            if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]) pad.buttons |= pspweb::pad::kLeft;
+            if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) pad.buttons |= pspweb::pad::kRight;
+            if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_Z] || keys[SDL_SCANCODE_SPACE])
+                pad.buttons |= pspweb::pad::kCross;
+            if (keys[SDL_SCANCODE_BACKSPACE] || keys[SDL_SCANCODE_X]) pad.buttons |= pspweb::pad::kCircle;
+            if (keys[SDL_SCANCODE_ESCAPE]) pad.buttons |= pspweb::pad::kTriangle;
+            if (keys[SDL_SCANCODE_Q]) pad.buttons |= pspweb::pad::kL;
+            if (keys[SDL_SCANCODE_E]) pad.buttons |= pspweb::pad::kR;
+            if (keys[SDL_SCANCODE_P]) pad.buttons |= pspweb::pad::kStart;
+            if (keys[SDL_SCANCODE_TAB]) pad.buttons |= pspweb::pad::kSelect;
+        }
+        if (pad.buttons != 0 || lx != 0 || ly != 0) physical_used = true;
+    }
+
+    if (gamepad != nullptr) {
+        auto btn = [&](SDL_GamepadButton b) { return SDL_GetGamepadButton(gamepad, b); };
+        if (btn(SDL_GAMEPAD_BUTTON_DPAD_UP)) pad.buttons |= pspweb::pad::kUp;
+        if (btn(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) pad.buttons |= pspweb::pad::kDown;
+        if (btn(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) pad.buttons |= pspweb::pad::kLeft;
+        if (btn(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) pad.buttons |= pspweb::pad::kRight;
+        if (btn(SDL_GAMEPAD_BUTTON_SOUTH)) pad.buttons |= pspweb::pad::kCross;
+        if (btn(SDL_GAMEPAD_BUTTON_EAST)) pad.buttons |= pspweb::pad::kCircle;
+        if (btn(SDL_GAMEPAD_BUTTON_WEST)) pad.buttons |= pspweb::pad::kSquare;
+        if (btn(SDL_GAMEPAD_BUTTON_NORTH)) pad.buttons |= pspweb::pad::kTriangle;
+        if (btn(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) pad.buttons |= pspweb::pad::kL;
+        if (btn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) pad.buttons |= pspweb::pad::kR;
+        if (btn(SDL_GAMEPAD_BUTTON_START)) pad.buttons |= pspweb::pad::kStart;
+        if (btn(SDL_GAMEPAD_BUTTON_BACK)) pad.buttons |= pspweb::pad::kSelect;
+        if (SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000) pad.buttons |= pspweb::pad::kL;
+        if (SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) pad.buttons |= pspweb::pad::kR;
+
+        const int gx = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX) / 256;
+        const int gy = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY) / 256;
+        if (std::abs(gx) > 16) lx = gx;
+        if (std::abs(gy) > 16) ly = gy;
+
+        // Right stick smooth analog aim
+        const float rx = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTX)) / 32768.0f;
+        const float ry = static_cast<float>(SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTY)) / 32768.0f;
+        const float mag = std::hypot(rx, ry);
+        constexpr float kDeadzone = 0.14f;
+        if (mag > kDeadzone) {
+            const float norm = (mag - kDeadzone) / (1.0f - kDeadzone);
+            const float curve = norm * norm * 0.065f * settings.aim_sensitivity;
+            aim_dx -= (rx / mag) * curve;
+            aim_dy += (ry / mag) * curve * 0.78f;
+            physical_used = true;
+        }
+        if (pad.buttons != 0 || std::abs(gx) > 16 || std::abs(gy) > 16) physical_used = true;
+    }
+
+#ifdef __ANDROID__
+    const auto touch = coded2k5::android::take_touch_input();
+    pad.buttons |= touch.buttons;
+    if (touch.x != 128) lx = static_cast<int>(touch.x) - 128;
+    if (touch.y != 128) ly = static_cast<int>(touch.y) - 128;
+    aim_dx += touch.aim_dx * settings.aim_sensitivity;
+    aim_dy += touch.aim_dy * settings.aim_sensitivity;
+#endif
+
+    pad.x = static_cast<std::uint8_t>(std::clamp(lx + 128, 0, 255));
+    pad.y = static_cast<std::uint8_t>(std::clamp(ly + 128, 0, 255));
+    pad.aim_dx = aim_dx;
+    pad.aim_dy = aim_dy;
+    return pad;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+#ifdef __ANDROID__
+    coded2k5::android::init_logging();
+    SDL_SetHint(SDL_HINT_ANDROID_ALLOW_RECREATE_ACTIVITY, "1");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
+    Options opt;
+    if (!parse_args(argc, argv, opt)) {
+        std::cerr << "usage: coded2k5 [--disc dir] [--data dir] [--fps 60|30] [--scale 0..4] [--software] [--skip-intro]\n";
+        return 2;
+    }
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
+        std::cerr << "[app] SDL_Init failed: " << SDL_GetError() << '\n';
+        return 1;
+    }
+
+#ifdef __ANDROID__
+    fs::path disc = opt.disc.empty() ? coded2k5::android::disc_path() : opt.disc;
+    fs::path memstick = opt.data.empty() ? coded2k5::android::memstick_path() : opt.data;
+    fs::path settings_file = memstick.parent_path() / "settings.ini";
+#else
+    char* pref = SDL_GetPrefPath("coded2k5", "coded2k5");
+    fs::path data_root = opt.data.empty() ? (pref ? from_utf8(pref) : fs::current_path() / "data") : opt.data;
+    SDL_free(pref);
+    fs::path disc = opt.disc.empty() ? data_root / "disc" : opt.disc;
+    fs::path memstick = data_root / "ms0";
+    fs::path settings_file = data_root / "settings.ini";
+#endif
+
+    coded2k5::Settings settings;
+    settings.load(settings_file);
+    if (opt.target_fps != 60) settings.target_fps = opt.target_fps;
+    if (opt.screen.scale != 0) settings.scale = opt.screen.scale;
+    if (opt.skip_intro) settings.skip_intro = true;
+    settings.smooth_aim = opt.smooth_aim;
+
+    if (!opt.iso.empty()) {
+        std::string err;
+        if (!coded2k5::import_iso(opt.iso, disc, err)) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "coded2k5", err.c_str(), nullptr);
+            SDL_Quit();
+            return 1;
+        }
+    }
+
+    if (!coded2k5::has_game(disc)) {
+#ifndef __ANDROID__
+        if (const auto local = coded2k5::find_iso(fs::current_path()); !local.empty()) {
+            std::string err;
+            coded2k5::import_iso(local, disc, err);
+        }
+        if (!coded2k5::has_game(disc)) {
+            SDL_Window* prompt = SDL_CreateWindow("coded2k5 — Select Coded Arms ISO", 640, 360, 0);
+            const bool ok = ask_for_iso(prompt, disc);
+            SDL_DestroyWindow(prompt);
+            if (!ok || !coded2k5::has_game(disc)) {
+                SDL_Quit();
+                return 0;
+            }
+        }
+#else
+        SDL_Quit();
+        return 0;
+#endif
+    }
+
+    try {
+        coded2k5::Session session({
+            .disc = disc,
+            .memstick = memstick,
+            .manifest = {},
+            .jit = opt.jit,
+            .jit_in_background = true,
+            .skip_intro = settings.skip_intro,
+            .simulated_clock = false,
+            .target_fps = settings.target_fps,
+            .smooth_aim = settings.smooth_aim,
+        });
+
+        if (!settings.skip_intro) {
+            if (auto dec = coded2k5::make_system_movie_decoder()) {
+                session.kernel().set_movie_decoder(std::move(dec));
+            }
+        }
+
+        opt.screen.scale = settings.scale;
+        auto screen = coded2k5::Screen::create(session, opt.screen);
+        SDL_Window* window = screen->window();
+        if (settings.fullscreen) SDL_SetWindowFullscreen(window, true);
+
+        static coded2k5::Audio* g_audio = nullptr;
+        coded2k5::Audio audio;
+        g_audio = &audio;
+        session.kernel().set_audio_sink([](const std::int16_t* samples, std::uint32_t frames) {
+            if (g_audio) g_audio->play(samples, frames);
+        });
+
+        SDL_Gamepad* gamepad = nullptr;
+        int pad_count = 0;
+        if (SDL_JoystickID* ids = SDL_GetGamepads(&pad_count)) {
+            if (pad_count > 0) gamepad = SDL_OpenGamepad(ids[0]);
+            SDL_free(ids);
+        }
+
+        bool running = true;
+        bool mouse_captured = false;
+        int frame = 0;
+        auto next_vblank = Clock::now();
+        auto fps_window = next_vblank;
+        int fps_frames = 0;
+
+        while (running && (opt.frames == 0 || frame < opt.frames)) {
+            float mouse_dx = 0.0f, mouse_dy = 0.0f;
+            SDL_Event ev;
+            while (SDL_PollEvent(&ev)) {
+                if (ev.type == SDL_EVENT_QUIT) {
+                    running = false;
+                } else if (ev.type == SDL_EVENT_KEY_DOWN) {
+                    if (ev.key.scancode == SDL_SCANCODE_F11 ||
+                        (ev.key.scancode == SDL_SCANCODE_RETURN && (ev.key.mod & SDL_KMOD_ALT))) {
+                        settings.fullscreen = !settings.fullscreen;
+                        SDL_SetWindowFullscreen(window, settings.fullscreen);
+                        settings.save(settings_file);
+                    } else if (ev.key.scancode == SDL_SCANCODE_ESCAPE && mouse_captured) {
+                        mouse_captured = false;
+                        SDL_SetWindowRelativeMouseMode(window, false);
+                    }
+                } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && session.in_gameplay() && !mouse_captured) {
+                    mouse_captured = true;
+                    SDL_SetWindowRelativeMouseMode(window, true);
+                } else if (ev.type == SDL_EVENT_MOUSE_MOTION && mouse_captured) {
+                    mouse_dx += ev.motion.xrel;
+                    mouse_dy += ev.motion.yrel;
+                } else if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad) {
+                    gamepad = SDL_OpenGamepad(ev.gdevice.which);
+                } else if (ev.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad &&
+                           SDL_GetGamepadID(gamepad) == ev.gdevice.which) {
+                    SDL_CloseGamepad(gamepad);
+                    gamepad = nullptr;
+                } else if (ev.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+                    next_vblank = Clock::now();
+                }
+            }
+
+            const bool gameplay = session.in_gameplay();
+            if (!gameplay && mouse_captured) {
+                mouse_captured = false;
+                SDL_SetWindowRelativeMouseMode(window, false);
+            }
+#ifdef __ANDROID__
+            coded2k5::android::notify_gameplay(gameplay);
+#endif
+            bool physical_used = false;
+            const auto pad = read_input(gamepad, gameplay, mouse_captured, mouse_dx, mouse_dy, settings, physical_used);
+#ifdef __ANDROID__
+            if (physical_used) coded2k5::android::notify_physical_input();
+#else
+            (void)physical_used;
+#endif
+            session.set_pad(pad);
+            if (!session.frame(14.0)) break;
+            screen->present();
+            ++frame;
+            ++fps_frames;
+
+            const auto now = Clock::now();
+            if (now - fps_window >= std::chrono::seconds(1)) {
+                const float fps = static_cast<float>(fps_frames) /
+                                  std::chrono::duration<float>(now - fps_window).count();
+#ifdef __ANDROID__
+                coded2k5::android::report_fps(fps, regionjit::available());
+#else
+                if (settings.show_fps) {
+                    std::string title = std::string("coded2k5 ") + coded2k5::version() + " — " +
+                                        std::to_string(static_cast<int>(fps + 0.5f)) + " Hz";
+                    SDL_SetWindowTitle(window, title.c_str());
+                }
+#endif
+                fps_frames = 0;
+                fps_window = now;
+            }
+
+            next_vblank += kVblank;
+            if (now < next_vblank) {
+                const auto wait_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(next_vblank - now).count();
+                if (wait_ns > 0) SDL_DelayPrecise(static_cast<std::uint64_t>(wait_ns));
+            } else if (now - next_vblank > kVblank * 4) {
+                next_vblank = now;
+            }
+        }
+
+        if (gamepad) SDL_CloseGamepad(gamepad);
+        g_audio = nullptr;
+        settings.save(settings_file);
+    } catch (const std::exception& e) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "coded2k5", e.what(), nullptr);
+        SDL_Quit();
+        return 1;
+    }
+
+    SDL_Quit();
+    return 0;
+}

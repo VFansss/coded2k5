@@ -18,20 +18,12 @@ using Ctx = psprecomp::AllegrexContext;
 
 constexpr std::uint32_t kWlanOff = 0;
 constexpr std::uint32_t kDisplayModeLcd = 0;
-constexpr std::uint32_t kErrorNoAsync = 0x8002032A;
 constexpr std::uint32_t kErrorNoNet = 0x80410001;
 
 constexpr std::uint32_t kMpegAvcDecode = 0x0E3C2E9D;
 bool g_movie_picture = false;
 
-constexpr std::uint32_t kIoOpen = 0x109F50BC;
-constexpr std::uint32_t kIoClose = 0x810C4BC3;
 constexpr std::uint32_t kIoRead = 0x6A638D83;
-constexpr std::uint32_t kIoReadAsync = 0xA0B5A7C2;
-constexpr std::uint32_t kIoWaitAsync = 0xE23EEC33;
-constexpr std::uint32_t kIoPollAsync = 0x3251EA56;
-
-std::set<std::uint32_t> g_reading;
 
 struct SlowRead {
     std::uint32_t file;
@@ -143,7 +135,6 @@ bool sleep_before_read(Runtime& rt, Ctx& ctx) {
 
 void install_coded_arms(Runtime& rt) {
     g_movie_picture = false;
-    g_reading.clear();
     g_slow_reads.clear();
     install_modules(rt);
     install_memory_stick(rt);
