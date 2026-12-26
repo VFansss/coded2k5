@@ -39,5 +39,5 @@ Run `py build.py install tools` to check for missing tools, and `py build.py pro
 - `build.py project icons` — regenerate Windows and Android icons from `media/logo.svg`
 - `build.py project bump-patch` / `bump-minor` — increment `VERSION`
 - `build.py chain check-all` — run legal, Python, and C++ checks
-- `build.py chain build-run-windows` / `build-run-web` — build and launch in one step
+- `build.py chain build-run-windows` / `build-run-linux` / `build-run-macos` / `build-run-web` — build and launch in one step
 - `build.py chain for-testing` / `for-release` — batch groups from `config/build-for.json`
