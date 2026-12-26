@@ -208,34 +208,42 @@ void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int
     const std::uint32_t interval = word & 0xFFFFu;
 
     if (target_fps > 30) {
-        // True 60 FPS mode: unlock vblank interval = 1 and adapt ObjMgr timescale (30/actual_fps)
-        // to the real measured flip rate so walk speed, weapon reload, and jump stay 1.0x even
-        // if a mobile GPU dips below 60 Hz.
-        const float eff_fps = std::clamp(actual_fps, 20.0f, 60.0f);
-        if (interval == 2u || interval == 3u) {
-            memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 1u);
-        }
-        memory.store32(sys + 0x0Cu, static_cast<std::uint32_t>(eff_fps + 0.5f));
-        store_f32(memory, sys + 0x08u, eff_fps);
-        if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
-            const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
-            if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
-                const float dt = 30.0f / eff_fps;
-                store_f32(memory, mgr + 0x158u, dt);             // timescale (0.5f at 60 FPS)
-                store_f32(memory, mgr + 0x15Cu, eff_fps / 30.0f); // inv_timescale (2.0f at 60 FPS)
-                store_f32(memory, mgr + 0x160u, dt * dt);         // timescale^2 (0.25f at 60 FPS, gravity/jump!)
+        // Enhanced 30 FPS mode for Coded Arms:
+        // Menus natively run at 30 FPS (interval 2) with frame-counted UI animations — keep them at 30 FPS
+        // so menus never run 2x too fast. In 3D levels (natively 20 FPS, interval 3), promote to 30 FPS
+        // (interval 2), which is the engine's exact native timescale reference (30/30 = 1.0f) so jump,
+        // reload, weapons, footsteps, and AI stay at authentic 1.0x speed while running 50% smoother.
+        if (in_level) {
+            const float eff_fps = std::clamp(actual_fps, 20.0f, 30.0f);
+            if (interval == 1u || interval == 3u) {
+                memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 2u);
             }
+            memory.store32(sys + 0x0Cu, static_cast<std::uint32_t>(eff_fps + 0.5f));
+            store_f32(memory, sys + 0x08u, eff_fps);
+            if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
+                const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
+                if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
+                    const float dt = 30.0f / eff_fps;
+                    store_f32(memory, mgr + 0x158u, dt);              // timescale (1.0f at 30 FPS)
+                    store_f32(memory, mgr + 0x15Cu, eff_fps / 30.0f); // inv_timescale (1.0f at 30 FPS)
+                    store_f32(memory, mgr + 0x160u, dt * dt);         // timescale^2 (1.0f at 30 FPS, gravity/jump)
+                }
+            }
+        } else if (interval == 1u) {
+            memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 2u);
+            memory.store32(sys + 0x0Cu, 30u);
+            store_f32(memory, sys + 0x08u, 30.0f);
         }
     } else {
         // Original PSP pacing: 20 FPS (interval 3) in levels, 30 FPS (interval 2) in menus.
         const std::uint32_t orig_interval = in_level ? 3u : 2u;
         const std::uint32_t orig_fps = in_level ? 20u : 30u;
-        if (interval == 1u) {
+        if (interval != orig_interval && (interval == 1u || interval == 2u || interval == 3u)) {
             memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | orig_interval);
             memory.store32(sys + 0x0Cu, orig_fps);
             store_f32(memory, sys + 0x08u, static_cast<float>(orig_fps));
         }
-        if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
+        if (in_level && addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
             const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
             if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
                 const float dt = 30.0f / static_cast<float>(orig_fps);

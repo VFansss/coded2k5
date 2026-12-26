@@ -112,7 +112,7 @@ val sharedJava = tasks.register<CollectFiles>("collectSharedJava") {
     from.from(fileTree(hell2kJava) {
         include("org/libsdl/app/**", "org/hell2k/app/IsoExtractor.java", "org/hell2k/app/WssClient.java",
                 "org/hell2k/app/MemoryCardActivity.java", "org/hell2k/app/MemoryCardEngine.java", "org/hell2k/app/MemoryCardView.java",
-                "org/hell2k/app/SavePaths.java", "org/hell2k/app/SaveDocumentsProvider.java")
+                "org/hell2k/app/SavePaths.java")
     })
 }
 val configuration = tasks.register<CollectFiles>("collectConfiguration") {

@@ -31,7 +31,7 @@ public final class CodedDocumentsProvider extends DocumentsProvider {
 
     private static final String[] ROOT_COLUMNS = {
             Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE, Root.COLUMN_SUMMARY,
-            Root.COLUMN_ICON, Root.COLUMN_FLAGS};
+            Root.COLUMN_ICON, Root.COLUMN_FLAGS, Root.COLUMN_MIME_TYPES, Root.COLUMN_AVAILABLE_BYTES};
     private static final String[] DOCUMENT_COLUMNS = {
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
             Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS};
@@ -110,31 +110,35 @@ public final class CodedDocumentsProvider extends DocumentsProvider {
     public Cursor queryRoots(String[] projection) {
         ApplicationInfo app = ctx().getApplicationInfo();
         boolean debugBuild = (app.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        String appLabel = app.loadLabel(ctx().getPackageManager()) + (debugBuild ? " (debug)" : "");
+        String suffix = debugBuild ? " (debug)" : "";
+        String base = app.loadLabel(ctx().getPackageManager()).toString();
         int flags = Root.FLAG_LOCAL_ONLY | Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_IS_CHILD;
         MatrixCursor cursor = new MatrixCursor(projection != null ? projection : ROOT_COLUMNS);
 
-        addRoot(cursor, ROOT_CA1, appLabel, "Coded Arms Memory Card", app.icon, flags);
-        addRoot(cursor, ROOT_CA2, appLabel, "Contagion Memory Card", app.icon, flags);
+        addRoot(cursor, ROOT_CA1, base + " · Coded Arms" + suffix, "Memory Card (ms0)", app.icon, flags);
+        addRoot(cursor, ROOT_CA2, base + " · Contagion" + suffix, "Memory Card (ms0_contagion)", app.icon, flags);
         if (new File(ctx().getFilesDir(), ROOT_CA1_DBG).isDirectory()) {
-            addRoot(cursor, ROOT_CA1_DBG, appLabel, "Coded Arms Memory Card (Debug)", app.icon, flags);
+            addRoot(cursor, ROOT_CA1_DBG, base + " · Coded Arms Debug" + suffix, "Debug Memory Card", app.icon, flags);
         }
         if (new File(ctx().getFilesDir(), ROOT_CA2_DBG).isDirectory()) {
-            addRoot(cursor, ROOT_CA2_DBG, appLabel, "Contagion Memory Card (Debug)", app.icon, flags);
+            addRoot(cursor, ROOT_CA2_DBG, base + " · Contagion Debug" + suffix, "Debug Memory Card", app.icon, flags);
         }
         return cursor;
     }
 
     private void addRoot(MatrixCursor cursor, String rootId, String title, String summary, int icon, int flags) {
+        File dir = new File(ctx().getFilesDir(), rootId);
         //noinspection ResultOfMethodCallIgnored
-        new File(ctx().getFilesDir(), rootId).mkdirs();
+        dir.mkdirs();
         cursor.newRow()
                 .add(Root.COLUMN_ROOT_ID, rootId)
                 .add(Root.COLUMN_DOCUMENT_ID, rootId)
                 .add(Root.COLUMN_TITLE, title)
                 .add(Root.COLUMN_SUMMARY, summary)
                 .add(Root.COLUMN_ICON, icon)
-                .add(Root.COLUMN_FLAGS, flags);
+                .add(Root.COLUMN_FLAGS, flags)
+                .add(Root.COLUMN_MIME_TYPES, "*/*")
+                .add(Root.COLUMN_AVAILABLE_BYTES, dir.getUsableSpace());
     }
 
     @Override

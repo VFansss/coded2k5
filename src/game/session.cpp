@@ -182,7 +182,7 @@ bool Session::frame(double budget_ms) {
     if (title_ == GameTitle::CodedArms) {
         const bool gp = in_gameplay();
         if (gp && !was_in_gameplay_) {
-            measured_fps_ = 60.0f;
+            measured_fps_ = 30.0f;
             fps_warmup_frames_ = 12;
             flip_sample_us_ = 0;
         }
@@ -207,8 +207,8 @@ bool Session::frame(double budget_ms) {
             if (now_us >= flip_sample_us_ + 250'000u) {
                 const float dt_sec = static_cast<float>(now_us - flip_sample_us_) * 1e-6f;
                 const float instant = static_cast<float>(flips - last_flips_) / dt_sec;
-                if (instant >= 15.0f && instant <= 65.0f) {
-                    const float clamped = std::clamp(instant, 20.0f, 60.0f);
+                if (instant >= 15.0f && instant <= 35.0f) {
+                    const float clamped = std::clamp(instant, 20.0f, 30.0f);
                     measured_fps_ = measured_fps_ * 0.4f + clamped * 0.6f;
                 }
                 flip_sample_us_ = now_us;

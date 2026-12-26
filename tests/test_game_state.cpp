@@ -59,14 +59,17 @@ int main() {
         return 1;
     }
 
-    // Menu 60 FPS interval promotion (when not in gameplay)
+    // Menus stay at native 30 FPS (interval 2) so frame-counted menu animations never run 2x fast.
     mem.store8(kPlayer + 0x95Du, 1u);  // not in control
+    mem.store32(addr.g_game_scene, 0u);
     mem.store32(kSys + 0x10u, 2u);     // 30 FPS menu
-    coded2k5::apply_frame_rate(mem, addr, 60);
-    if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 1u || mem.load32(kSys + 0x0Cu) != 60u) {
-        std::cerr << "60 FPS menu promotion failed\n";
+    mem.store32(kSys + 0x0Cu, 30u);
+    coded2k5::apply_frame_rate(mem, addr, 60, 30.0f);
+    if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 2u || mem.load32(kSys + 0x0Cu) != 30u) {
+        std::cerr << "menu 30 FPS preservation failed\n";
         return 1;
     }
+    mem.store32(addr.g_game_scene, kScene);
 
     // Debug helpers: dev flags, god mode, telemetry, defeat enemies
     coded2k5::set_dev_flags(mem, addr, true, true, true);
@@ -104,23 +107,24 @@ int main() {
         return 1;
     }
 
-    // True 60 FPS in-level: updates g_system (interval=1, 60 FPS) and ObjMgr timescale (0.5, 2.0, 0.25)
+    // Enhanced 30 FPS in-level: promotes PSP 20 FPS (interval 3) -> 30 FPS (interval 2, dt=1.0, inv=1.0, dt^2=1.0)
     mem.store32(kSys + 0x10u, 3u);  // 20 FPS in-level
-    coded2k5::apply_frame_rate(mem, addr, 60);
-    if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 1u ||
-        mem.load32(kSys + 0x0Cu) != 60u ||
-        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x158u)) - 0.5f) > 1e-4f ||
-        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x15Cu)) - 2.0f) > 1e-4f ||
-        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x160u)) - 0.25f) > 1e-4f) {
-        std::cerr << "in-level 60 FPS timescale failed\n";
+    coded2k5::apply_frame_rate(mem, addr, 60, 30.0f);
+    if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 2u ||
+        mem.load32(kSys + 0x0Cu) != 30u ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x158u)) - 1.0f) > 1e-4f ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x15Cu)) - 1.0f) > 1e-4f ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x160u)) - 1.0f) > 1e-4f) {
+        std::cerr << "in-level 30 FPS timescale failed\n";
         return 1;
     }
-    // Adaptive 60 FPS timescale: if device runs at 30 Hz while targeting 60 FPS, timescale stays 1.0f (1.0x real speed)
-    coded2k5::apply_frame_rate(mem, addr, 60, 30.0f);
-    if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 1u ||
-        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x158u)) - 1.0f) > 1e-4f ||
-        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x15Cu)) - 1.0f) > 1e-4f) {
-        std::cerr << "adaptive 60 FPS timescale failed\n";
+    // Adaptive timescale: if device dips to 24 Hz while targeting 30 FPS, timescale adapts to 30/24 = 1.25f
+    coded2k5::apply_frame_rate(mem, addr, 60, 24.0f);
+    if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 2u ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x158u)) - 1.25f) > 1e-4f ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x15Cu)) - 0.8f) > 1e-4f ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x160u)) - 1.5625f) > 1e-4f) {
+        std::cerr << "adaptive 30 FPS timescale failed\n";
         return 1;
     }
 

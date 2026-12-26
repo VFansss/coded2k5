@@ -13,6 +13,7 @@ import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -79,6 +80,9 @@ public final class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Notify Android's DocumentsUI to refresh roots after an APK update.
+        getContentResolver().notifyChange(
+                DocumentsContract.buildRootsUri(getPackageName() + ".saves"), null);
         buildUi();
         refreshState();
     }
@@ -165,7 +169,7 @@ public final class LauncherActivity extends Activity {
         optCard.addView(Look.text(this, "Options", 16, Look.TEXT, true));
         SharedPreferences p = prefs();
 
-        addToggle(optCard, "60 FPS Mode (adaptive speed)", p.getBoolean("fps60", true),
+        addToggle(optCard, "30 FPS Mode (Coded Arms, vs Original 20 FPS)", p.getBoolean("fps60", true),
                 v -> p.edit().putBoolean("fps60", v).apply());
         addResolutionPicker(optCard, p);
         addToggle(optCard, "Show FPS (top-left Hold Menu)", p.getBoolean("show_fps", true),
@@ -190,7 +194,7 @@ public final class LauncherActivity extends Activity {
         ctrlCard.addView(Look.text(this, "Controls", 16, Look.TEXT, true));
         addInfoRow(ctrlCard, "Touch (FPS)", "Left stick moves; drag right half (or while holding FIRE) for 1:1 Smooth Aim; radial buttons for Jump, Zoom, Reload and W+/W-.");
         addInfoRow(ctrlCard, "Portrait Mode", "Controls automatically relocate cleanly below the 16:9 viewport when rotated vertically.");
-        addInfoRow(ctrlCard, "Hold Menu", "Hold the top-left FPS pill (~0.6s) to return here. Tap the top-right pill to toggle 60 FPS / Original.");
+        addInfoRow(ctrlCard, "Hold Menu", "Hold the top-left FPS pill (~0.6s) to return here. Tap the top-right pill in Coded Arms to toggle 30 FPS / 20 FPS Original.");
         addInfoRow(ctrlCard, "Gamepad", "Physical controllers & Android handhelds work out of the box (dual-stick Smooth Aim); touch overlay hides automatically.");
         Look.add(root, ctrlCard, 14);
 
@@ -281,9 +285,48 @@ public final class LauncherActivity extends Activity {
         ui.exportBtn.setOnClickListener(v -> exportSavesZip(isContagion, exportReq));
         ui.importBtn = makeButton("Import ZIP", Look.PANEL_ALT, Look.TEXT_2, 12, 34);
         ui.importBtn.setOnClickListener(v -> pickFile(importReq));
-        Look.add(card, pair(ui.exportBtn, ui.importBtn), 6);
+        Button filesBtn = makeButton("Files", Look.PANEL_ALT, Look.ACCENT, 12, 34);
+        filesBtn.setOnClickListener(v -> openInFiles(isContagion));
+        Look.add(card, triple(ui.exportBtn, ui.importBtn, filesBtn), 6);
 
         return card;
+    }
+
+    private LinearLayout triple(View left, View mid, View right) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        int gap = Look.dp(this, 6);
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, -2, 1);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, -2, 1);
+        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(0, -2, 0.85f);
+        lp2.setMarginStart(gap);
+        lp3.setMarginStart(gap);
+        row.addView(left, lp1);
+        row.addView(mid, lp2);
+        row.addView(right, lp3);
+        return row;
+    }
+
+    private void openInFiles(boolean isContagion) {
+        boolean debug = prefs().getBoolean("debug_mode", false);
+        String rootId = isContagion
+                ? (debug ? "ms0_contagion_debug" : "ms0_contagion")
+                : (debug ? "ms0_debug" : "ms0");
+        Uri rootUri = DocumentsContract.buildRootUri(getPackageName() + ".saves", rootId);
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(rootUri, DocumentsContract.Root.MIME_TYPE_ITEM);
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            try {
+                Intent tree = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                tree.putExtra(DocumentsContract.EXTRA_INITIAL_URI, rootUri);
+                startActivity(tree);
+            } catch (ActivityNotFoundException e2) {
+                Toast.makeText(this, "Open Android's Files app (AOSP Files / Material Files / ZArchiver) to browse coded2k5 saves.",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private LinearLayout pair(View left, View right) {
