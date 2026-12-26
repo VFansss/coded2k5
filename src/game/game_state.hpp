@@ -8,10 +8,18 @@ class GuestMemory;
 
 namespace coded2k5 {
 
+enum class GameTitle {
+    Unknown,
+    CodedArms,  // Coded Arms (ULES-00124 / ULUS-10019), module "Coded_Arms"
+    Contagion,  // Coded Arms: Contagion (ULES-00718 / ULUS-10249), module "CA2"
+};
+
 enum class Edition {
     Unknown,
-    Europe,  // ULES-00124
-    Usa,     // ULUS-10019
+    Europe,          // ULES-00124 (CA1)
+    Usa,             // ULUS-10019 (CA1)
+    ContagionEurope, // ULES-00718 (CA2)
+    ContagionUsa,    // ULUS-10249 (CA2)
 };
 
 struct Addresses {

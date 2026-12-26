@@ -24,7 +24,10 @@
     ".gcm",
     ".rvz",
     ".wbfs",
-    ".sav"
+    ".sav",
+    ".sbf",
+    ".fsb",
+    ".pgf"
   ],
   "build_extensions": [
     ".exe",

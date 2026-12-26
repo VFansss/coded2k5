@@ -1,0 +1,38 @@
+diff --git a/src/host/io.cpp b/src/host/io.cpp
+index e2bad7f..619c51a 100644
+--- a/src/host/io.cpp
++++ b/src/host/io.cpp
+@@ -310,12 +310,30 @@ void Kernel::sceIoRead(Ctx &ctx) {
+         web_read(ctx, fd, ctx.gpr[5], ctx.gpr[6], false);
+         return;
+     }
+-    std::uint8_t *dst = rt_.memory().raw_pointer(ctx.gpr[5], ctx.gpr[6]);
+-    if (it->second.file == nullptr || dst == nullptr) {
++    if (it->second.file == nullptr) {
++        finish(ctx, kErrorBadFile);
++        return;
++    }
++    std::uint32_t to_read = ctx.gpr[6];
++    const long pos = std::ftell(it->second.file);
++    if (pos >= 0 && std::fseek(it->second.file, 0, SEEK_END) == 0) {
++        const long end = std::ftell(it->second.file);
++        std::fseek(it->second.file, pos, SEEK_SET);
++        if (end >= pos) {
++            const auto rem = static_cast<std::uint64_t>(end - pos);
++            if (to_read > rem) to_read = static_cast<std::uint32_t>(rem);
++        }
++    }
++    if (to_read == 0u) {
++        finish(ctx, 0u);
++        return;
++    }
++    std::uint8_t *dst = rt_.memory().raw_pointer(ctx.gpr[5], to_read);
++    if (dst == nullptr) {
+         finish(ctx, kErrorBadFile);
+         return;
+     }
+-    finish(ctx, static_cast<std::uint32_t>(std::fread(dst, 1u, ctx.gpr[6], it->second.file)));
++    finish(ctx, static_cast<std::uint32_t>(std::fread(dst, 1u, to_read, it->second.file)));
+ }
+ 
+ void Kernel::sceIoWrite(Ctx &ctx) {

@@ -47,7 +47,13 @@ add_library(coded2k5_jit STATIC src/jit/arm64_compiler.cpp src/jit/region_jit.cp
 target_include_directories(coded2k5_jit PUBLIC src/jit)
 target_link_libraries(coded2k5_jit PUBLIC psprecomp_core PRIVATE coded2k5_warnings)
 
-add_library(coded2k5_game STATIC src/game/coded_arms.cpp src/game/game_state.cpp src/game/save_summary.cpp src/game/session.cpp)
+add_library(coded2k5_game STATIC
+    src/game/coded_arms.cpp
+    src/game/contagion/contagion.cpp
+    src/game/game_state.cpp
+    src/game/save_summary.cpp
+    src/game/session.cpp
+)
 target_include_directories(coded2k5_game PUBLIC src/game)
 target_link_libraries(coded2k5_game PUBLIC hell2k_host coded2k5_jit PRIVATE coded2k5_warnings)
 

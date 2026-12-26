@@ -48,6 +48,7 @@ public:
     bool frame(double budget_ms);
     bool in_movie() const { return movie_left_ > 0; }
     bool in_gameplay() const;
+    GameTitle title() const { return title_; }
     Edition edition() const { return addresses_.edition; }
     const Addresses& addresses() const { return addresses_; }
 
@@ -58,6 +59,7 @@ private:
     std::unique_ptr<psprecomp::Runtime> runtime_;
     std::unique_ptr<pspweb::Kernel> kernel_;
     Config config_;
+    GameTitle title_ = GameTitle::Unknown;
     Addresses addresses_;
     bool translating_ = false;
     bool smooth_aim_ = true;

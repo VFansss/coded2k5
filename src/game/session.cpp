@@ -2,6 +2,7 @@
 #include "session.hpp"
 
 #include "coded_arms.hpp"
+#include "contagion/contagion.hpp"
 
 #include "jit_engine.hpp"
 #include "region_jit.hpp"
@@ -22,13 +23,18 @@ namespace {
 constexpr const char* kGuestPath = "disc0:/PSP_GAME/SYSDIR/BOOT.BIN";
 
 std::unordered_map<std::uint32_t, std::pair<std::string, std::uint32_t>> g_imports;
+GameTitle g_active_title = GameTitle::CodedArms;
 
 void dispatch_import(psprecomp::Runtime& rt, psprecomp::AllegrexContext& ctx) {
     const auto it = g_imports.find(ctx.pc);
-    if (it != g_imports.end())
-        call_system(rt, it->second.first, it->second.second, ctx);
-    else
+    if (it != g_imports.end()) {
+        if (g_active_title == GameTitle::Contagion)
+            contagion::call_system(rt, it->second.first, it->second.second, ctx);
+        else
+            call_system(rt, it->second.first, it->second.second, ctx);
+    } else {
         rt.stop("unknown import stub at " + psprecomp::hex32(ctx.pc));
+    }
 }
 
 }  // namespace
@@ -46,8 +52,10 @@ Session::Session(const Config& config)
     const std::uint32_t base = psprecomp::kDefaultPspUserLoadBase;
     (void)elf.load_and_relocate(rt.memory(), base);
     const auto module = elf.find_module_info(rt.memory(), base);
-    if (!module || module->name != "Coded_Arms")
-        throw std::runtime_error("this is not the executable of Coded Arms");
+    if (!module || (module->name != "Coded_Arms" && module->name != "CA2"))
+        throw std::runtime_error("this is not the executable of Coded Arms or Coded Arms: Contagion");
+    title_ = (module->name == "CA2") ? GameTitle::Contagion : GameTitle::CodedArms;
+    g_active_title = title_;
     const auto imports = elf.scan_imports(rt.memory(), *module);
 
     addresses_ = detect_edition(rt.memory());
@@ -79,7 +87,8 @@ Session::Session(const Config& config)
     kernel_->add_main_module(*module, start, end - start);
     kernel_->install(imports);
     if (config.skip_intro) kernel_->set_movie_decoder(nullptr);
-    install_coded_arms(rt);
+    if (title_ == GameTitle::Contagion) contagion::install(rt);
+    else install_coded_arms(rt);
     if (regionjit::available())
         regionjit::start(rt, {.code_start = start, .code_end = end, .background = config.jit_in_background});
     kernel_->boot(elf.runtime_entry(base), module->gp, kGuestPath);
@@ -107,7 +116,8 @@ bool Session::frame(double budget_ms) {
     apply_frame_rate(runtime_->memory(), addresses_, target_fps_);
     const bool alive = kernel_->frame(budget_ms);
     constexpr int kMoviePause = 30;
-    movie_left_ = take_movie_picture() ? kMoviePause : std::max(0, movie_left_ - 1);
+    const bool got_pic = (title_ == GameTitle::Contagion) ? contagion::take_movie_picture() : take_movie_picture();
+    movie_left_ = got_pic ? kMoviePause : std::max(0, movie_left_ - 1);
     if (translating_) regionjit::compile_pending();
     return alive;
 }

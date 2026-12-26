@@ -3,6 +3,7 @@
 #include "psprecomp/runtime.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <set>
