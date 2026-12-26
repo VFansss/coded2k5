@@ -179,16 +179,9 @@ void Session::set_pad(const Pad& pad) {
 }
 
 bool Session::frame(double budget_ms) {
-    bool gp = false;
     if (title_ == GameTitle::CodedArms) {
-        gp = in_gameplay();
+        const bool gp = in_gameplay();
         if (gp && !was_in_gameplay_) {
-            measured_fps_ = 60.0f;
-            fps_warmup_frames_ = 12;
-            flip_sample_us_ = 0;
-        } else if (!gp) {
-            // Never let 30 FPS menus or slow loading screens drag measured_fps_ down
-            // so ObjMgr_Ctor, Creature_InitFields, and MotionCtl always initialize for 60 FPS.
             measured_fps_ = 60.0f;
             fps_warmup_frames_ = 12;
             flip_sample_us_ = 0;
@@ -197,7 +190,7 @@ bool Session::frame(double budget_ms) {
         apply_frame_rate(runtime_->memory(), addresses_, target_fps_, measured_fps_);
     }
     const bool alive = kernel_->frame(budget_ms);
-    if (title_ == GameTitle::CodedArms && target_fps_ > 30 && gp) {
+    if (title_ == GameTitle::CodedArms && target_fps_ > 30) {
         const std::uint64_t flips = kernel_->display().flips;
         if (fps_warmup_frames_ > 0) {
             --fps_warmup_frames_;

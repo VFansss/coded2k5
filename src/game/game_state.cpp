@@ -202,58 +202,46 @@ void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int
     if (!valid_ptr(sys)) return;
 
     std::uint32_t player = 0u;
-    const bool in_control = player_in_control(memory, addr, player);
-    const std::uint32_t scene = memory.load32(addr.g_game_scene);
+    const bool in_level = player_in_control(memory, addr, player) ||
+                          (valid_ptr(memory.load32(addr.g_game_scene)));
     const std::uint32_t word = memory.load32(sys + 0x10u);
     const std::uint32_t interval = word & 0xFFFFu;
-    const bool paused = (word >> 16u) != 0u;
-    const bool in_level = in_control || (valid_ptr(scene) && !paused && memory.load8(scene + kGameSceneInputOffOffset) == 0u);
 
     if (target_fps > 30) {
-        // True 60 FPS in 3D levels; keep menus & pause screens at native 30 FPS (interval = 2)
-        // because Coded Arms menus have no ObjMgr timescale and run 2x too fast at 60 FPS.
-        if (in_level) {
-            const float eff_fps = std::clamp(actual_fps, 20.0f, 60.0f);
-            if (interval == 2u || interval == 3u) {
-                memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 1u);
+        // True 60 FPS mode: unlock vblank interval = 1 and adapt ObjMgr timescale (30/actual_fps)
+        // to the real measured flip rate so walk speed, weapon reload, and jump stay 1.0x even
+        // if a mobile GPU dips below 60 Hz.
+        const float eff_fps = std::clamp(actual_fps, 20.0f, 60.0f);
+        if (interval == 2u || interval == 3u) {
+            memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 1u);
+        }
+        memory.store32(sys + 0x0Cu, static_cast<std::uint32_t>(eff_fps + 0.5f));
+        store_f32(memory, sys + 0x08u, eff_fps);
+        if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
+            const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
+            if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
+                const float dt = 30.0f / eff_fps;
+                store_f32(memory, mgr + 0x158u, dt);             // timescale (0.5f at 60 FPS)
+                store_f32(memory, mgr + 0x15Cu, eff_fps / 30.0f); // inv_timescale (2.0f at 60 FPS)
+                store_f32(memory, mgr + 0x160u, dt * dt);         // timescale^2 (0.25f at 60 FPS, gravity/jump!)
             }
-            memory.store32(sys + 0x0Cu, static_cast<std::uint32_t>(eff_fps + 0.5f));
-            store_f32(memory, sys + 0x08u, eff_fps);
-            if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
-                const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
-                if (valid_ptr(mgr) && memory.contains(mgr, 0x168u)) {
-                    const float dt = 30.0f / eff_fps;
-                    const float inv_dt = eff_fps / 30.0f;
-                    store_f32(memory, mgr + 0x158u, dt);              // timescale (0.5f at 60 FPS)
-                    store_f32(memory, mgr + 0x15Cu, inv_dt);          // inv_timescale (2.0f at 60 FPS)
-                    store_f32(memory, mgr + 0x160u, dt * dt);         // timescale^2 (0.25f at 60 FPS, gravity/jump)
-                    store_f32(memory, mgr + 0x164u, inv_dt * inv_dt); // inv_timescale^2 (4.0f at 60 FPS)
-                }
-            }
-        } else if (interval == 1u) {
-            // Leaving 3D gameplay (pause / menus): restore native 30 FPS menu cadence.
-            memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 2u);
-            memory.store32(sys + 0x0Cu, 30u);
-            store_f32(memory, sys + 0x08u, 30.0f);
         }
     } else {
         // Original PSP pacing: 20 FPS (interval 3) in levels, 30 FPS (interval 2) in menus.
         const std::uint32_t orig_interval = in_level ? 3u : 2u;
         const std::uint32_t orig_fps = in_level ? 20u : 30u;
-        if (interval != orig_interval && (interval == 1u || interval == 2u || interval == 3u)) {
+        if (interval == 1u) {
             memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | orig_interval);
             memory.store32(sys + 0x0Cu, orig_fps);
             store_f32(memory, sys + 0x08u, static_cast<float>(orig_fps));
         }
-        if (in_level && addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
+        if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
             const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
-            if (valid_ptr(mgr) && memory.contains(mgr, 0x168u)) {
+            if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
                 const float dt = 30.0f / static_cast<float>(orig_fps);
-                const float inv_dt = static_cast<float>(orig_fps) / 30.0f;
                 store_f32(memory, mgr + 0x158u, dt);
-                store_f32(memory, mgr + 0x15Cu, inv_dt);
+                store_f32(memory, mgr + 0x15Cu, static_cast<float>(orig_fps) / 30.0f);
                 store_f32(memory, mgr + 0x160u, dt * dt);
-                store_f32(memory, mgr + 0x164u, inv_dt * inv_dt);
             }
         }
     }

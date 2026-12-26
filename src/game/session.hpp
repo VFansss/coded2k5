@@ -48,7 +48,7 @@ public:
     void set_target_fps(int fps) {
         if (target_fps_ != fps) {
             target_fps_ = fps;
-            measured_fps_ = (fps > 30) ? 60.0f : 20.0f;
+            measured_fps_ = (fps > 30) ? 60.0f : 30.0f;
             fps_warmup_frames_ = 15;
             flip_sample_us_ = 0;
         }

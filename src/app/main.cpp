@@ -426,11 +426,6 @@ int main(int argc, char** argv) {
     if (std::getenv("CODED2K5_DEBUG") && std::string(std::getenv("CODED2K5_DEBUG")) == "1") {
         settings.debug_mode = true;
     }
-#ifdef __ANDROID__
-    // Match bomb2k5: keep GL on SDL's event thread on Android so EGL SwapWindow does not phase-lock
-    // GeWorker against SurfaceFlinger VSync at 30 FPS and surface recreation stays safe.
-    opt.screen.threads = false;
-#endif
 
     // Resolve host system language for Coded Arms (ULES-00124 supports En/Fr/De/Es/It natively).
     std::uint32_t sys_lang = 1u;
