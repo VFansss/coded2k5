@@ -68,6 +68,11 @@ struct Options {
     int target_stage = 0;
     int target_level = 0;
     std::vector<Press> presses;
+    std::vector<std::pair<int, std::string>> ram_dumps;
+    int aim_start = 0;
+    int aim_end = 0;
+    float aim_dx = 0.0f;
+    float aim_dy = 0.0f;
 };
 
 double ms_since(Clock::time_point from) {
@@ -111,6 +116,20 @@ bool parse(int argc, char** argv, Options& o) {
             Press p;
             if (!parse_press(value, p)) return false;
             o.presses.push_back(p);
+        } else if (flag == "--dump-ram") {
+            const auto sep = value.find(':');
+            if (sep == std::string::npos) return false;
+            o.ram_dumps.emplace_back(std::stoi(value.substr(0, sep)), value.substr(sep + 1));
+        } else if (flag == "--aim-test") {
+            // start:end:dx:dy
+            const auto p1 = value.find(':');
+            const auto p2 = p1 == std::string::npos ? std::string::npos : value.find(':', p1 + 1);
+            const auto p3 = p2 == std::string::npos ? std::string::npos : value.find(':', p2 + 1);
+            if (p3 == std::string::npos) return false;
+            o.aim_start = std::stoi(value.substr(0, p1));
+            o.aim_end = std::stoi(value.substr(p1 + 1, p2 - p1 - 1));
+            o.aim_dx = std::stof(value.substr(p2 + 1, p3 - p2 - 1));
+            o.aim_dy = std::stof(value.substr(p3 + 1));
         } else {
             return false;
         }
@@ -330,6 +349,10 @@ int run(const Options& o) {
         for (const auto& p : o.presses) {
             if (frame >= p.start && frame < p.end) pad.buttons |= p.buttons;
         }
+        if (frame >= o.aim_start && frame < o.aim_end) {
+            pad.aim_dx = o.aim_dx;
+            pad.aim_dy = o.aim_dy;
+        }
         if (o.autoplay) bot.tick(o, frame, session, pad);
         else if (o.dev_flags && frame == 600) {
             coded2k5::set_dev_flags(rt.memory(), session.addresses(), true, true, true);
@@ -341,19 +364,32 @@ int run(const Options& o) {
         ++frame;
         if (frame % 60 == 0) {
             const auto& ge = kernel.ge().stats();
-            const auto tel = coded2k5::read_telemetry(rt.memory(), session.addresses());
             std::cout << "[frame " << frame << "] ms/frame=" << ms_since(window) / 60 << " worst=" << worst
                       << " lists=" << ge.lists << " tris=" << ge.triangles << " sprites=" << ge.sprites
                       << " flips=" << kernel.display().flips << " sound=" << std::exchange(loudest, 0);
-            if (tel.in_control || tel.enemies_alive > 0) {
-                std::cout << " [3D in_ctrl=" << tel.in_control << " pos=(" << tel.x << "," << tel.z
-                          << ") hp=" << tel.health << " enemies=" << tel.enemies_alive
-                          << " gimmicks=" << tel.gimmicks << " end=" << tel.level_end << "]";
+            if (session.title() == coded2k5::GameTitle::CodedArms) {
+                const auto tel = coded2k5::read_telemetry(rt.memory(), session.addresses());
+                if (tel.in_control || tel.enemies_alive > 0) {
+                    std::cout << " [3D in_ctrl=" << tel.in_control << " pos=(" << tel.x << "," << tel.z
+                              << ") hp=" << tel.health << " enemies=" << tel.enemies_alive
+                              << " gimmicks=" << tel.gimmicks << " end=" << tel.level_end << "]";
+                }
             }
             std::cout << std::endl;
             kernel.ge().reset_stats();
             window = Clock::now();
             worst = 0;
+        }
+        for (const auto& [dump_frame, dump_path] : o.ram_dumps) {
+            if (frame == dump_frame) {
+                constexpr std::uint32_t kRamBase = 0x08800000u;
+                constexpr std::uint32_t kRamSize = 0x01800000u;  // 24 MB user RAM
+                if (const auto* ptr = rt.memory().raw_pointer(kRamBase, kRamSize)) {
+                    std::ofstream out(dump_path, std::ios::binary);
+                    out.write(reinterpret_cast<const char*>(ptr), kRamSize);
+                    std::cout << "[ram-dump] wrote " << kRamSize << " bytes to " << dump_path << " at frame " << frame << std::endl;
+                }
+            }
         }
         if (!o.dump.empty() && (!alive || frame == o.frames || (o.dump_every > 0 && frame % o.dump_every == 0))) {
             take_picture(o.dump.string() + "." + std::to_string(frame) + ".ppm");

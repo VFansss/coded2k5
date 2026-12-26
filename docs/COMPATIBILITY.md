@@ -27,7 +27,8 @@ Tested edition: **Coded Arms: Contagion (Europe) (`ULES-00718`, v1.00)** — UE2
 | --- | --- | --- | --- | --- |
 | Dual-Game Launcher | Implemented (`show_dual_launcher` + `--game`) | Implemented (Dual OPFS ISO slots) | Implemented (Dual Launcher cards) | Load CA1 and Contagion ISOs separately and pick which title to play |
 | Boot & Language Select | Played (headless verified) | Built & verified | Built & verified | 3D background, flags, FMOD + `A_MENU_1.AT3` ATRAC3+ music (`sound=32767`) |
-| Title & Profile Menus | Played (headless verified) | Built & verified | Built & verified | `CODED ARMS: CONTAGION` Title Screen, `Create Profile` / `Load Profile` / `Delete Data` / `View Credits` |
+| Title & Profile Menus | Played (headless verified) | Built & verified | Built & verified | `CODED ARMS: CONTAGION` Title Screen, `Create Profile` / `Load Profile` (`ULES00718PROFILE.P00/PROFILE.SAV`), `MAIN TERMINAL` |
+| 3D Mission Gameplay | Played (headless verified) | Built & verified | Built & verified | Mission 1 (`Plug In`) 3D rendering (volumetric lights, HUD, minimap, weapon fire, `A_IND_01.AT3`–`03.AT3` BGM) |
 | Intro Movies (`PSMF_JK.PRX`) | Skipped cleanly | Skipped cleanly | Skipped cleanly | `jkPsmfPlayer` HLE (`src/game/contagion/contagion.cpp`) skips `KONAMI.PMF` straight to Title |
-| 60 FPS Timing | Native UE2 DeltaTime | Native UE2 DeltaTime | Native UE2 DeltaTime | Driven by PSP VTimer HLE (`sceKernel*VTimer*`) at authentic 1.0× speed |
-| Smooth Aim | Analog-to-look mapping | Analog-to-look mapping | Analog-to-look mapping | Isolated in `src/game/contagion/contagion_state.cpp`; direct camera hook tracked in `docs/BACKLOG.md` |
+| 60 FPS Timing | Native 60 FPS (UE2 DeltaTime) | Native 60 FPS (UE2 DeltaTime) | Native 60 FPS (UE2 DeltaTime) | Single `sceDisplayWaitVblankStart` per frame (`0x08892FE8`), driven by PSP VTimer HLE at authentic 1.0× speed |
+| Smooth Aim | Implemented (Mouse + Right Stick) | Implemented (Mouse + Right Stick + Touch) | Implemented (Right Stick + Touch) | Direct UE2 camera write (`*0x08C93B70 + 0x1F0/+0x1F4`, `player_in_control` verified) in `src/game/contagion/contagion_state.cpp` |
