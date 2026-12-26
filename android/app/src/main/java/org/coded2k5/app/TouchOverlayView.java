@@ -43,21 +43,24 @@ public final class TouchOverlayView extends View {
     }
 
     private static final Btn[] BUTTONS = {
-            // FPS Gameplay cluster
-            new Btn("FIRE", 0x0200, 0.87f, 0.72f, 36f, true, true, false),
-            new Btn("JUMP", 0x0100, 0.92f, 0.44f, 26f, false, true, false),
-            new Btn("ZOOM", 0x0010, 0.77f, 0.48f, 24f, false, true, false),
-            new Btn("RLD",  0x0040, 0.72f, 0.80f, 24f, false, true, false),
-            new Btn("W-",   0x0080, 0.30f, 0.86f, 22f, false, true, false),
-            new Btn("W+",   0x0020, 0.39f, 0.86f, 22f, false, true, false),
+            // FPS Gameplay cluster (R = FIRE, L = JUMP, Cross = USE/SKIP dialogue in Contagion)
+            new Btn("FIRE",  0x0200, 0.87f, 0.72f, 36f, true,  true,  false),
+            new Btn("JUMP",  0x0100, 0.92f, 0.44f, 26f, false, true,  false),
+            new Btn("ZOOM",  0x0010, 0.77f, 0.48f, 24f, false, true,  false),
+            new Btn("RLD",   0x0040, 0.72f, 0.80f, 24f, false, true,  false),
+            new Btn("USE/X", 0x4000, 0.61f, 0.80f, 22f, false, true,  false),
+            new Btn("W-",    0x0080, 0.30f, 0.86f, 22f, false, true,  false),
+            new Btn("W+",    0x0020, 0.39f, 0.86f, 22f, false, true,  false),
             // Shared top controls
             new Btn("MAP",   0x0001, 0.44f, 0.08f, 20f, false, false, false),
-            new Btn("PAUSE", 0x0008, 0.56f, 0.08f, 20f, false, false, false),
-            // Menu pad
-            new Btn("^",  0x0010, 0.14f, 0.56f, 22f, false, false, true),
-            new Btn("v",  0x0040, 0.14f, 0.82f, 22f, false, false, true),
-            new Btn("<",  0x0080, 0.07f, 0.69f, 22f, false, false, true),
-            new Btn(">",  0x0020, 0.21f, 0.69f, 22f, false, false, true),
+            new Btn("START", 0x0008, 0.56f, 0.08f, 20f, false, false, false),
+            // Menu pad (includes L/R shoulder buttons + analog stick for rotating 3D map)
+            new Btn("L",  0x0100, 0.08f, 0.24f, 22f, false, false, true),
+            new Btn("R",  0x0200, 0.92f, 0.24f, 22f, false, false, true),
+            new Btn("^",  0x0010, 0.13f, 0.54f, 21f, false, false, true),
+            new Btn("v",  0x0040, 0.13f, 0.80f, 21f, false, false, true),
+            new Btn("<",  0x0080, 0.06f, 0.67f, 21f, false, false, true),
+            new Btn(">",  0x0020, 0.20f, 0.67f, 21f, false, false, true),
             new Btn("TR", 0x1000, 0.86f, 0.56f, 22f, false, false, true),
             new Btn("X",  0x4000, 0.86f, 0.82f, 24f, false, false, true),
             new Btn("SQ", 0x8000, 0.79f, 0.69f, 22f, false, false, true),
@@ -117,10 +120,22 @@ public final class TouchOverlayView extends View {
         return true;
     }
 
+    private float activeStickCx(float w) {
+        return gameplay ? w * 0.14f : w * 0.33f;
+    }
+
+    private float activeStickCy(float h) {
+        return gameplay ? h * 0.72f : h * 0.74f;
+    }
+
+    private float activeStickRadius() {
+        return Look.dp(getContext(), gameplay ? 54 : 38);
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        stickCx = w * 0.14f;
-        stickCy = h * 0.72f;
+        stickCx = activeStickCx(w);
+        stickCy = activeStickCy(h);
         stickKnobX = stickCx;
         stickKnobY = stickCy;
     }
@@ -131,15 +146,22 @@ public final class TouchOverlayView extends View {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        if (gameplay) {
-            float stickR = Look.dp(getContext(), 54);
-            fillPaint.setColor(0x5506140E);
-            strokePaint.setColor(0xAA1EE38B);
-            canvas.drawCircle(stickCx, stickCy, stickR, fillPaint);
-            canvas.drawCircle(stickCx, stickCy, stickR, strokePaint);
-            fillPaint.setColor(0xAA1EE38B);
-            canvas.drawCircle(stickKnobX, stickKnobY, Look.dp(getContext(), 22), fillPaint);
+        // Analog stick: left thumbstick in FPS mode, compact map/menu stick in Menu mode
+        float scx = activeStickCx(w);
+        float scy = activeStickCy(h);
+        if (stickPointer == -1) {
+            stickCx = scx;
+            stickCy = scy;
+            stickKnobX = scx;
+            stickKnobY = scy;
         }
+        float stickR = activeStickRadius();
+        fillPaint.setColor(0x5506140E);
+        strokePaint.setColor(0xAA1EE38B);
+        canvas.drawCircle(scx, scy, stickR, fillPaint);
+        canvas.drawCircle(scx, scy, stickR, strokePaint);
+        fillPaint.setColor(0xAA1EE38B);
+        canvas.drawCircle(stickKnobX, stickKnobY, Look.dp(getContext(), gameplay ? 22 : 16), fillPaint);
 
         for (Btn b : BUTTONS) {
             if (!isBtnVisible(b)) continue;
@@ -177,8 +199,10 @@ public final class TouchOverlayView extends View {
             if (hit != null) {
                 pointerButtons.put(pid, hit);
                 if (hit.aimDrag && gameplay) aimPointers.put(pid, new float[]{x, y});
-            } else if (gameplay && x < w * 0.42f && stickPointer == -1) {
+            } else if (stickPointer == -1 && (gameplay ? x < w * 0.42f : isNearMenuStick(x, y, w, h))) {
                 stickPointer = pid;
+                stickCx = activeStickCx(w);
+                stickCy = activeStickCy(h);
                 updateStick(x, y);
             } else if (gameplay && x >= w * 0.42f) {
                 aimPointers.put(pid, new float[]{x, y});
@@ -229,8 +253,15 @@ public final class TouchOverlayView extends View {
         return null;
     }
 
+    private boolean isNearMenuStick(float x, float y, float w, float h) {
+        float dx = x - activeStickCx(w);
+        float dy = y - activeStickCy(h);
+        float r = activeStickRadius() + Look.dp(getContext(), 16);
+        return dx * dx + dy * dy <= r * r;
+    }
+
     private void updateStick(float x, float y) {
-        float maxR = Look.dp(getContext(), 50);
+        float maxR = Look.dp(getContext(), gameplay ? 50 : 34);
         float dx = x - stickCx;
         float dy = y - stickCy;
         float d = (float) Math.hypot(dx, dy);

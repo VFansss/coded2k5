@@ -205,8 +205,15 @@ private:
 
     void apply_scale() {
         const int needed = std::max((width_.load() + kWidth - 1) / kWidth, (height_.load() + kHeight - 1) / kHeight);
+#ifdef __ANDROID__
+        // Mobile GPUs: default auto-scale to 2x (960x544) for sharp visuals at full 60 FPS (4x less fill-rate than 4x).
+        const int auto_cap = std::min(max_scale_.load(), 2);
+        const int fixed = fixed_scale_.load();
+        const int scale = std::clamp(fixed > 0 ? fixed : std::min(needed, auto_cap), 1, max_scale_.load());
+#else
         const int fixed = fixed_scale_;
         const int scale = std::clamp(fixed > 0 ? fixed : needed, 1, max_scale_.load());
+#endif
         if (scale != renderer_->render_scale()) renderer_->set_render_scale(scale);
         scale_ = scale;
     }

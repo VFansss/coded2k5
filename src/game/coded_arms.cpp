@@ -167,12 +167,12 @@ void call_system(Runtime& rt, std::string_view library, std::uint32_t nid, Ctx& 
     if (library == "sceMpeg" && nid == 0xB5F6DC87u) {  // sceMpegRingbufferAvailableSize
         rt.invoke_import(library, nid, ctx);
         if (ctx.gpr[2] == 0u) {
-            // Coded Arms' readThread spins on AvailableSize == 0; yield briefly instead of burning the frame budget.
+            // Coded Arms' readThread spins on AvailableSize == 0; yield briefly without corrupting
+            // the next scheduled thread's $v0 (sceKernelDelayThread returns 0 when this thread resumes).
             const std::uint32_t caller = ctx.pc;
             ctx.set_gpr(4, 500u);
             ctx.set_gpr(31, caller);
             rt.invoke_import("ThreadManForUser", 0xCEADEB47u, ctx);  // sceKernelDelayThread
-            ctx.set_gpr(2, 0u);
         }
         return;
     }

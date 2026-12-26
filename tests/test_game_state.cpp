@@ -113,6 +113,15 @@ int main() {
         std::cerr << "in-level 60 FPS timescale failed\n";
         return 1;
     }
+    // Adaptive 60 FPS timescale: if device runs at 30 Hz while targeting 60 FPS, timescale stays 1.0f (1.0x real speed)
+    coded2k5::apply_frame_rate(mem, addr, 60, 30.0f);
+    if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 1u ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x158u)) - 1.0f) > 1e-4f ||
+        std::abs(std::bit_cast<float>(mem.load32(kMgr + 0x15Cu)) - 1.0f) > 1e-4f) {
+        std::cerr << "adaptive 60 FPS timescale failed\n";
+        return 1;
+    }
+
     // Live toggle back to original 20 FPS in-level
     coded2k5::apply_frame_rate(mem, addr, 30);
     if ((mem.load32(kSys + 0x10u) & 0xFFFFu) != 3u ||

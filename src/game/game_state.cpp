@@ -196,7 +196,7 @@ bool apply_smooth_aim(psprecomp::GuestMemory& memory, const Addresses& addr, flo
     return true;
 }
 
-void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int target_fps) {
+void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int target_fps, float actual_fps) {
     if (addr.edition == Edition::Unknown) return;
     const std::uint32_t sys = memory.load32(addr.g_system);
     if (!valid_ptr(sys)) return;
@@ -208,18 +208,20 @@ void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int
     const std::uint32_t interval = word & 0xFFFFu;
 
     if (target_fps > 30) {
-        // True 60 FPS mode: set vblank interval = 1 and update ObjMgr timescale (30/fps, fps/30)
-        // so enemies, bullets, timers, and effects scale cleanly to 60 Hz.
+        // True 60 FPS mode: unlock vblank interval = 1 and adapt ObjMgr timescale (30/actual_fps)
+        // to the real measured flip rate so walk speed, weapon reload, and jump stay 1.0x even
+        // if a mobile GPU dips below 60 Hz.
+        const float eff_fps = std::clamp(actual_fps, 20.0f, 60.0f);
         if (interval == 2u || interval == 3u) {
             memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 1u);
-            memory.store32(sys + 0x0Cu, 60u);
-            store_f32(memory, sys + 0x08u, 60.0f);
         }
+        memory.store32(sys + 0x0Cu, static_cast<std::uint32_t>(eff_fps + 0.5f));
+        store_f32(memory, sys + 0x08u, eff_fps);
         if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
             const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
             if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
-                store_f32(memory, mgr + 0x158u, 0.5f);  // 30.0f / 60.0f
-                store_f32(memory, mgr + 0x15Cu, 2.0f);  // 60.0f / 30.0f
+                store_f32(memory, mgr + 0x158u, 30.0f / eff_fps);
+                store_f32(memory, mgr + 0x15Cu, eff_fps / 30.0f);
             }
         }
     } else {

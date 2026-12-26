@@ -25,8 +25,17 @@ public final class GameActivity extends SDLActivity {
     public static native void nativeSetTargetFps(int fps);
 
     private TouchOverlayView touchOverlay;
+    private Button menuPill;
     private boolean fps60 = true;
+    private boolean showFps = true;
+    private boolean holdingMenu = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable returnToLauncher = () -> {
+        if (holdingMenu) {
+            holdingMenu = false;
+            finish();
+        }
+    };
     private final Runnable pollTask = new Runnable() {
         @Override
         public void run() {
@@ -34,7 +43,15 @@ public final class GameActivity extends SDLActivity {
                 touchOverlay.setGameplay(nativeInGameplay());
                 if (nativeConsumePhysicalInput()) touchOverlay.hideForPhysicalInput();
             }
-            handler.postDelayed(this, 60);
+            if (menuPill != null && !holdingMenu) {
+                if (showFps) {
+                    int fps = Math.round(nativeGetFps());
+                    menuPill.setText(fps > 0 ? (fps + " FPS - Hold Menu") : "Hold Menu");
+                } else {
+                    menuPill.setText("Hold Menu");
+                }
+            }
+            handler.postDelayed(this, 120);
         }
     };
 
@@ -66,6 +83,7 @@ public final class GameActivity extends SDLActivity {
         var prefs = getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
         boolean debugMode = prefs.getBoolean("debug_mode", false);
         fps60 = prefs.getBoolean("fps60", true);
+        showFps = prefs.getBoolean("show_fps", true);
         String discDirName = getIntent().getStringExtra(EXTRA_DISC_DIR);
         if (discDirName == null || discDirName.isEmpty()) discDirName = "disc";
         File disc = new File(getFilesDir(), discDirName);
@@ -80,6 +98,40 @@ public final class GameActivity extends SDLActivity {
         addContentView(touchOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // Semi-transparent top-left "XX FPS - Hold Menu" pill (hold ~600ms to return to Launcher)
+        menuPill = new Button(this);
+        menuPill.setText("Hold Menu");
+        menuPill.setTextSize(11);
+        menuPill.setTextColor(0xDDebfff5);
+        menuPill.setBackground(Look.surface(this, 0x7706140E, 0x881E573E));
+        menuPill.setAllCaps(false);
+        int padH = Look.dp(this, 10), padV = Look.dp(this, 4);
+        menuPill.setPadding(padH, padV, padH, padV);
+        menuPill.setMinHeight(0);
+        menuPill.setMinimumHeight(0);
+        menuPill.setMinWidth(0);
+        menuPill.setMinimumWidth(0);
+        menuPill.setOnTouchListener((v, ev) -> {
+            int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                holdingMenu = true;
+                menuPill.setText("Holding…");
+                handler.postDelayed(returnToLauncher, 600);
+                return true;
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                holdingMenu = false;
+                handler.removeCallbacks(returnToLauncher);
+                return true;
+            }
+            return false;
+        });
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        int m = Look.dp(this, 8);
+        mp.setMargins(m, m, m, m);
+        addContentView(menuPill, mp);
+
         // Discreet in-game 60 FPS / Original toggle pill in top-right corner
         Button fpsBtn = new Button(this);
         fpsBtn.setText(fps60 ? "60 FPS" : "ORIG");
@@ -87,7 +139,6 @@ public final class GameActivity extends SDLActivity {
         fpsBtn.setTextColor(Look.ACCENT);
         fpsBtn.setBackground(Look.surface(this, 0x99081711, Look.BORDER));
         fpsBtn.setAllCaps(false);
-        int padH = Look.dp(this, 10), padV = Look.dp(this, 4);
         fpsBtn.setPadding(padH, padV, padH, padV);
         fpsBtn.setMinHeight(0);
         fpsBtn.setMinimumHeight(0);
@@ -102,7 +153,6 @@ public final class GameActivity extends SDLActivity {
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
-        int m = Look.dp(this, 8);
         fp.setMargins(m, m, m, m);
         addContentView(fpsBtn, fp);
         handler.postDelayed(pollTask, 120);
@@ -110,6 +160,7 @@ public final class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(returnToLauncher);
         handler.removeCallbacks(pollTask);
         super.onDestroy();
     }

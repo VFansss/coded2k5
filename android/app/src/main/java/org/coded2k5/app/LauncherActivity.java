@@ -2,9 +2,13 @@ package org.coded2k5.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -22,20 +26,31 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 /**
- * Android launcher following the coded2k5 web portal structure & cyber theme:
- * Header, Play / ISO setup card, Settings (60 FPS preselected + Smooth Aim), Memory Card, About.
+ * Android dual-game launcher for coded2k5:
+ * - Separate cards for Coded Arms (2005) and Coded Arms: Contagion (2007)
+ * - Displays disc artwork (PIC1.PNG / ICON0.PNG) loaded locally from the player's own extracted ISO
+ * - Prominent PLAY button + compact secondary "Change ISO" button
+ * - Options (60 FPS preselected, Show FPS, Smooth Aim, Invert Y, Debug Mode)
+ * - Live Memory Card savegame recap (both games) + E2EE Sync
  */
 public final class LauncherActivity extends Activity {
     private static final int REQ_PICK_CA1 = 1001;
     private static final int REQ_PICK_CA2 = 1002;
 
-    private Button playCa1Btn;
-    private TextView statusCa1Text;
-    private Button playCa2Btn;
-    private TextView statusCa2Text;
+    private static final class GameCard {
+        ImageView artwork;
+        TextView status;
+        Button playBtn;
+        Button changeBtn;
+    }
+
+    private final GameCard ca1Card = new GameCard();
+    private final GameCard ca2Card = new GameCard();
+    private LinearLayout savesList;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,7 +84,7 @@ public final class LauncherActivity extends Activity {
         scroll.setBackgroundColor(Look.PAGE);
 
         LinearLayout root = Look.column(this);
-        int pad = Look.dp(this, 18);
+        int pad = Look.dp(this, 16);
         root.setPadding(pad, pad, pad, pad);
 
         // Header
@@ -87,91 +102,98 @@ public final class LauncherActivity extends Activity {
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
 
-        int cp = Look.dp(this, 16);
+        int cp = Look.dp(this, 14);
 
-        // Card 1: Coded Arms (2005)
-        LinearLayout card1 = Look.column(this);
-        card1.setPadding(cp, cp, cp, cp);
-        card1.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
-        card1.addView(Look.text(this, "Coded Arms (2005)", 16, Look.TEXT, true));
-        statusCa1Text = Look.text(this, "", 13, Look.TEXT_2, false);
-        Look.add(card1, statusCa1Text, 4);
+        // Dual Game Cards
+        Look.add(root, buildGameCard(ca1Card, "Coded Arms (2005)", "disc", REQ_PICK_CA1, cp), 14);
+        Look.add(root, buildGameCard(ca2Card, "Coded Arms: Contagion (2007)", "disc_contagion", REQ_PICK_CA2, cp), 12);
 
-        playCa1Btn = makeButton("PLAY CODED ARMS", Look.ACCENT, Look.ACCENT_INK);
-        playCa1Btn.setOnClickListener(v -> {
-            if (hasGame("disc")) launchGame("disc");
-            else pickIso(REQ_PICK_CA1);
-        });
-        Look.add(card1, playCa1Btn, 10);
+        // Memory Card Recap + E2EE Sync
+        LinearLayout mcCard = Look.column(this);
+        mcCard.setPadding(cp, cp, cp, cp);
+        mcCard.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
+        mcCard.addView(Look.text(this, "Memory Card", 16, Look.TEXT, true));
+        savesList = Look.column(this);
+        Look.add(mcCard, savesList, 8);
+        Button mcBtn = makeButton("Open Memory Card Sync", Look.ACCENT_BTN, Look.TEXT, 13, 42);
+        mcBtn.setOnClickListener(v -> startActivity(new Intent(this, MemoryCardActivity.class)));
+        Look.add(mcCard, mcBtn, 10);
+        Look.add(root, mcCard, 14);
 
-        Button importCa1Btn = makeButton("Choose Coded Arms ISO (ULES-00124 / ULUS-10019)", Look.PANEL_ALT, Look.TEXT);
-        importCa1Btn.setOnClickListener(v -> pickIso(REQ_PICK_CA1));
-        Look.add(card1, importCa1Btn, 8);
-        Look.add(root, card1, 14);
-
-        // Card 2: Coded Arms: Contagion (2007)
-        LinearLayout card2 = Look.column(this);
-        card2.setPadding(cp, cp, cp, cp);
-        card2.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
-        card2.addView(Look.text(this, "Coded Arms: Contagion (2007)", 16, Look.TEXT, true));
-        statusCa2Text = Look.text(this, "", 13, Look.TEXT_2, false);
-        Look.add(card2, statusCa2Text, 4);
-
-        playCa2Btn = makeButton("PLAY CONTAGION", Look.ACCENT, Look.ACCENT_INK);
-        playCa2Btn.setOnClickListener(v -> {
-            if (hasGame("disc_contagion")) launchGame("disc_contagion");
-            else pickIso(REQ_PICK_CA2);
-        });
-        Look.add(card2, playCa2Btn, 10);
-
-        Button importCa2Btn = makeButton("Choose Contagion ISO (ULES-00718 / ULUS-10249)", Look.PANEL_ALT, Look.TEXT);
-        importCa2Btn.setOnClickListener(v -> pickIso(REQ_PICK_CA2));
-        Look.add(card2, importCa2Btn, 8);
-        Look.add(root, card2, 14);
-
-        // Settings Card (60 FPS preselected + Smooth Aim)
+        // Settings Card (60 FPS + Show FPS + Smooth Aim preselected)
         LinearLayout optCard = Look.column(this);
         optCard.setPadding(cp, cp, cp, cp);
         optCard.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
         optCard.addView(Look.text(this, "Options", 16, Look.TEXT, true));
         var prefs = getSharedPreferences(MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
 
-        addToggle(optCard, "60 FPS Pacing (preselected)", prefs.getBoolean("fps60", true),
+        addToggle(optCard, "60 FPS Mode (adaptive speed)", prefs.getBoolean("fps60", true),
                 v -> prefs.edit().putBoolean("fps60", v).apply());
+        addToggle(optCard, "Show FPS (top-left Hold Menu)", prefs.getBoolean("show_fps", true),
+                v -> prefs.edit().putBoolean("show_fps", v).apply());
         addToggle(optCard, "Smooth Aim (Touch Drag & Right Stick)", prefs.getBoolean("smooth_aim", true),
                 v -> prefs.edit().putBoolean("smooth_aim", v).apply());
         addToggle(optCard, "Invert Y-Axis", prefs.getBoolean("invert_y", false),
                 v -> prefs.edit().putBoolean("invert_y", v).apply());
         addToggle(optCard, "Debug Mode (Isolated Saves)", prefs.getBoolean("debug_mode", false),
-                v -> prefs.edit().putBoolean("debug_mode", v).apply());
+                v -> {
+                    prefs.edit().putBoolean("debug_mode", v).apply();
+                    refreshSaves();
+                });
         Look.add(root, optCard, 14);
-
-        // Memory Card
-        LinearLayout mcCard = Look.column(this);
-        mcCard.setPadding(cp, cp, cp, cp);
-        mcCard.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
-        mcCard.addView(Look.text(this, "Memory Card", 16, Look.TEXT, true));
-        Look.add(mcCard, Look.text(this, "Sync CODED.ARM saves end-to-end across Web, Windows, and Android via relay-save-now.", 13, Look.MUTED, false), 6);
-        Button mcBtn = makeButton("Open Memory Card Sync", Look.ACCENT_BTN, Look.TEXT);
-        mcBtn.setOnClickListener(v -> startActivity(new Intent(this, MemoryCardActivity.class)));
-        Look.add(mcCard, mcBtn, 10);
-        Look.add(root, mcCard, 14);
 
         // About
         Look.add(root, Look.text(this,
-                "0 bytes of game data included. Supply your own legal Coded Arms or Contagion PSP ISOs. AGPL-3.0-only.",
-                12, Look.MUTED, false), 16);
+                "0 bytes of game data included. Artwork and saves are read locally from your own legal PSP ISOs. AGPL-3.0-only.",
+                12, Look.MUTED, false), 14);
 
         scroll.addView(root);
         setContentView(scroll);
     }
 
-    private Button makeButton(String label, int bg, int fg) {
+    private LinearLayout buildGameCard(GameCard ui, String title, String dirName, int reqCode, int cp) {
+        LinearLayout card = Look.column(this);
+        card.setPadding(cp, cp, cp, cp);
+        card.setBackground(Look.surface(this, Look.PANEL, Look.BORDER));
+
+        ui.artwork = new ImageView(this);
+        ui.artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ui.artwork.setVisibility(View.GONE);
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Look.dp(this, 132));
+        artLp.bottomMargin = Look.dp(this, 10);
+        card.addView(ui.artwork, artLp);
+
+        card.addView(Look.text(this, title, 17, Look.TEXT, true));
+        ui.status = Look.text(this, "", 12, Look.MUTED, false);
+        Look.add(card, ui.status, 3);
+
+        // Prominent primary PLAY button
+        ui.playBtn = makeButton("PLAY", Look.ACCENT, Look.ACCENT_INK, 16, 54);
+        ui.playBtn.setTypeface(null, Typeface.BOLD);
+        ui.playBtn.setOnClickListener(v -> {
+            if (hasGame(dirName)) launchGame(dirName);
+            else pickIso(reqCode);
+        });
+        Look.add(card, ui.playBtn, 10);
+
+        // Compact secondary Change ISO button
+        ui.changeBtn = makeButton("Change ISO…", Look.PANEL_ALT, Look.TEXT_2, 12, 34);
+        ui.changeBtn.setOnClickListener(v -> pickIso(reqCode));
+        Look.add(card, ui.changeBtn, 6);
+
+        return card;
+    }
+
+    private Button makeButton(String label, int bg, int fg, int textSp, int heightDp) {
         Button b = new Button(this);
         b.setText(label);
+        b.setTextSize(textSp);
         b.setTextColor(fg);
         b.setBackground(Look.surface(this, bg, Look.BORDER));
         b.setAllCaps(false);
+        b.setMinimumHeight(Look.dp(this, heightDp));
+        b.setMinHeight(Look.dp(this, heightDp));
         return b;
     }
 
@@ -186,18 +208,72 @@ public final class LauncherActivity extends Activity {
         Look.add(parent, row, 10);
     }
 
-    private void refreshState() {
-        boolean ready1 = hasGame("disc");
-        playCa1Btn.setText(ready1 ? "PLAY CODED ARMS" : "SELECT CODED ARMS ISO");
-        statusCa1Text.setText(ready1
-                ? "ISO installed locally. Ready for ARM64 Region JIT."
-                : "No ISO imported yet (ULES-00124 / ULUS-10019).");
+    private void updateGameCard(GameCard ui, String dirName, String playLabel, String expectedIds) {
+        boolean ready = hasGame(dirName);
+        if (ready) {
+            ui.playBtn.setText(playLabel);
+            ui.playBtn.setBackground(Look.surface(this, Look.ACCENT, 0xFF42FFAA));
+            ui.playBtn.setTextColor(Look.ACCENT_INK);
+            ui.status.setText("ISO installed locally · ARM64 Region JIT ready");
+            ui.changeBtn.setVisibility(View.VISIBLE);
+            Bitmap bmp = loadDiscArtwork(discDir(dirName));
+            if (bmp != null) {
+                ui.artwork.setImageBitmap(bmp);
+                ui.artwork.setVisibility(View.VISIBLE);
+            } else {
+                ui.artwork.setVisibility(View.GONE);
+            }
+        } else {
+            ui.playBtn.setText("SELECT ISO (" + expectedIds + ")");
+            ui.playBtn.setBackground(Look.surface(this, Look.PANEL_ALT, Look.BORDER));
+            ui.playBtn.setTextColor(Look.TEXT);
+            ui.status.setText("No ISO imported yet");
+            ui.changeBtn.setVisibility(View.GONE);
+            ui.artwork.setVisibility(View.GONE);
+        }
+    }
 
-        boolean ready2 = hasGame("disc_contagion");
-        playCa2Btn.setText(ready2 ? "PLAY CONTAGION" : "SELECT CONTAGION ISO");
-        statusCa2Text.setText(ready2
-                ? "ISO installed locally. Ready for ARM64 Region JIT."
-                : "No ISO imported yet (ULES-00718 / ULUS-10249).");
+    private Bitmap loadDiscArtwork(File disc) {
+        // Load official disc banner (PIC1.PNG) or icon (ICON0.PNG) directly from the user's extracted ISO
+        for (String rel : new String[]{"PSP_GAME/PIC1.PNG", "PSP_GAME/ICON0.PNG"}) {
+            File f = new File(disc, rel);
+            if (f.isFile()) {
+                Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+                if (bmp != null) return bmp;
+            }
+        }
+        return null;
+    }
+
+    private void refreshSaves() {
+        if (savesList == null) return;
+        savesList.removeAllViews();
+        var prefs = getSharedPreferences(MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
+        boolean debug = prefs.getBoolean("debug_mode", false);
+        File ms = MemoryCardConfig.memoryStick(this, debug);
+        List<CodedSaveReader.Entry> entries = CodedSaveReader.list(ms);
+        if (entries.isEmpty()) {
+            savesList.addView(Look.text(this,
+                    debug ? "No debug saves yet (ms0_debug)." : "No saves yet. Save in-game to see your progress here.",
+                    13, Look.MUTED, false));
+            return;
+        }
+        int sp = Look.dp(this, 10);
+        for (CodedSaveReader.Entry e : entries) {
+            LinearLayout row = Look.column(this);
+            row.setPadding(sp, sp, sp, sp);
+            row.setBackground(Look.surface(this, Look.PANEL_ALT, Look.BORDER));
+            row.addView(Look.text(this, e.game + "  ·  " + e.player, 14, Look.TEXT, true));
+            Look.add(row, Look.text(this, e.detail, 12, Look.ACCENT, false), 2);
+            Look.add(row, Look.text(this, e.slot + " (" + (e.bytes / 1024) + " KB)", 11, Look.MUTED, false), 2);
+            Look.add(savesList, row, 6);
+        }
+    }
+
+    private void refreshState() {
+        updateGameCard(ca1Card, "disc", "PLAY CODED ARMS", "ULES-00124 / ULUS-10019");
+        updateGameCard(ca2Card, "disc_contagion", "PLAY CONTAGION", "ULES-00718 / ULUS-10249");
+        refreshSaves();
     }
 
     private void pickIso(int reqCode) {
@@ -214,11 +290,11 @@ public final class LauncherActivity extends Activity {
                 || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         final boolean isContagion = requestCode == REQ_PICK_CA2;
         final String dirName = isContagion ? "disc_contagion" : "disc";
-        final Button btn = isContagion ? playCa2Btn : playCa1Btn;
-        final TextView status = isContagion ? statusCa2Text : statusCa1Text;
+        final GameCard ui = isContagion ? ca2Card : ca1Card;
         Uri uri = data.getData();
-        status.setText("Importing ISO…");
-        btn.setEnabled(false);
+        ui.status.setText("Importing ISO…");
+        ui.playBtn.setEnabled(false);
+        ui.changeBtn.setEnabled(false);
         Executors.newSingleThreadExecutor().execute(() -> {
             File tmp = new File(getCacheDir(), isContagion ? "import_ca2.iso" : "import_ca1.iso");
             File target = discDir(dirName);
@@ -232,15 +308,17 @@ public final class LauncherActivity extends Activity {
                     IsoExtractor.extract(ch, target, null);
                 }
                 runOnUiThread(() -> {
-                    btn.setEnabled(true);
+                    ui.playBtn.setEnabled(true);
+                    ui.changeBtn.setEnabled(true);
                     refreshState();
                     Toast.makeText(this, isContagion ? "Contagion ISO imported!" : "Coded Arms ISO imported!",
                             Toast.LENGTH_SHORT).show();
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    btn.setEnabled(true);
-                    status.setText("Import failed: " + e.getMessage());
+                    ui.playBtn.setEnabled(true);
+                    ui.changeBtn.setEnabled(true);
+                    ui.status.setText("Import failed: " + e.getMessage());
                 });
             } finally {
                 //noinspection ResultOfMethodCallIgnored

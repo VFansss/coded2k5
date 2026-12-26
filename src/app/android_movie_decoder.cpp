@@ -41,17 +41,24 @@ public:
         // Android's own decoder first: movies this small cost it little, and it answers sooner than most chips,
         // which want many pictures before they give back the first.
         for (const char* name : {"c2.android.avc.decoder", "OMX.google.h264.decoder", ""}) {
-            codec_ = *name != '\0' ? AMediaCodec_createCodecByName(name) : AMediaCodec_createDecoderByType("video/avc");
-            if (codec_ == nullptr) continue;
-            AMediaFormat* format = AMediaFormat_new();
-            AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "video/avc");
-            AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, kWidth);
-            AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, kHeight);
-            AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7F420888);  // YUV 4:2:0, whatever the order
-            const bool ready = AMediaCodec_configure(codec_, format, nullptr, nullptr, 0) == AMEDIA_OK && AMediaCodec_start(codec_) == AMEDIA_OK;
-            AMediaFormat_delete(format);
-            if (ready) return true;
-            AMediaCodec_delete(std::exchange(codec_, nullptr));
+            for (int with_cf = 1; with_cf >= 0; --with_cf) {
+                codec_ = *name != '\0' ? AMediaCodec_createCodecByName(name) : AMediaCodec_createDecoderByType("video/avc");
+                if (codec_ == nullptr) break;
+                AMediaFormat* format = AMediaFormat_new();
+                AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "video/avc");
+                AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, kWidth);
+                AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, kHeight);
+                if (with_cf) AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7F420888);
+                const bool ready = AMediaCodec_configure(codec_, format, nullptr, nullptr, 0) == AMEDIA_OK &&
+                                   AMediaCodec_start(codec_) == AMEDIA_OK;
+                AMediaFormat_delete(format);
+                if (ready) {
+                    std::cerr << "[movie] Android MediaCodec started: " << (*name ? name : "default")
+                              << (with_cf ? " (flexible YUV)" : " (default format)") << '\n';
+                    return true;
+                }
+                AMediaCodec_delete(std::exchange(codec_, nullptr));
+            }
         }
         report("no H.264 decoder starts");
         return false;
@@ -74,7 +81,8 @@ public:
     }
 
     bool take(std::uint32_t number, std::uint8_t* rgba, std::uint32_t stride) override {
-        receive(ready_.empty() && first_ <= number ? 10000 : 0);
+        const std::int64_t wait_us = shown_.empty() ? 100000 : (ready_.empty() && first_ <= number ? 15000 : 0);
+        receive(wait_us);
         while (!ready_.empty() && first_ <= number) {
             shown_ = std::move(ready_.front());
             ready_.pop_front();

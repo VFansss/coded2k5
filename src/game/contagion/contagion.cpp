@@ -180,11 +180,18 @@ void install(Runtime& rt) {
     rt.register_hle("sceWlanDrv", 0x0C622081, [](Runtime&, Ctx& ctx) { finish(ctx, kErrorNoNet); });
 
     const auto kprintf_s = [](Runtime& r, Ctx& ctx) {
-        std::string fmt = r.memory().read_c_string(ctx.gpr[4], 512);
-        if ((fmt == "%s" || fmt == "%s\n") && ctx.gpr[5] != 0u) {
-            fmt = r.memory().read_c_string(ctx.gpr[5], 512);
+#if !defined(__ANDROID__)
+        static const bool quiet = false;
+#else
+        static const bool quiet = std::getenv("CODED2K5_TRACE") == nullptr;
+#endif
+        if (!quiet) {
+            std::string fmt = r.memory().read_c_string(ctx.gpr[4], 512);
+            if ((fmt == "%s" || fmt == "%s\n") && ctx.gpr[5] != 0u) {
+                fmt = r.memory().read_c_string(ctx.gpr[5], 512);
+            }
+            std::cout << "[contagion] " << fmt << '\n';
         }
-        std::cout << "[contagion] " << fmt << '\n';
         finish(ctx, 0);
     };
     rt.register_hle("SysMemUserForUser", 0x13A5ABEFu, kprintf_s);
@@ -216,7 +223,6 @@ void call_system(Runtime& rt, std::string_view library, std::uint32_t nid, Ctx& 
             ctx.set_gpr(4, 500u);
             ctx.set_gpr(31, caller);
             rt.invoke_import("ThreadManForUser", 0xCEADEB47u, ctx);
-            ctx.set_gpr(2, 0u);
         }
         return;
     }
