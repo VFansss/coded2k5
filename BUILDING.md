@@ -22,12 +22,17 @@ Run `py build.py install tools` to check for missing tools, and `py build.py pro
 - `build.py build web` — WebAssembly build and web portal in `dist/web/`
 - `build.py build android` — release Android APK in `dist/android/` (`--abis arm64-v8a` by default)
 - `build.py build android-debug` — debug Android APK in `dist/android-debug/`
+- `build.py build windows-private` / `linux-private` / `macos-private` — **(! Do not redistribute)** native build in `private/<system>-private/` with **both** *Coded Arms* and *Coded Arms: Contagion* bundled (errors if either ISO is missing from `.references/`)
+- `build.py build web-private` — **(! Do not redistribute)** web portal in `private/web-private/` with both ISOs bundled for HTTP Range streaming
+- `build.py build android-private` — **(! Do not redistribute)** Android APK (`DO-NOT-REDISTRIBUTE-*.apk`) in `private/android-private/` with both discs bundled in APK assets (auto-unpacked on first launch)
 
 ### Run
 - `build.py run windows` / `linux` / `macos` — run the built native executable
+- `build.py run windows-private` / `linux-private` / `macos-private` — **(! Do not redistribute)** run the private native build from `private/<system>-private/`
 - `build.py run headless` — boot your own Coded Arms ISO in `.references/` without a window
 - `build.py run headless-web` — run the headless runner in Node.js (WebAssembly)
 - `build.py run web` — serve `dist/web/` locally with COOP/COEP headers
+- `build.py run web-private` — **(! Do not redistribute)** serve `private/web-private/` locally with COOP/COEP + HTTP Range headers
 - `build.py run server` — run the local monthly async multiplayer server and `/monitor` dashboard (Bun)
 
 ### Check
@@ -43,4 +48,4 @@ Run `py build.py install tools` to check for missing tools, and `py build.py pro
 - `build.py project bump-patch` / `bump-minor` — increment `VERSION`
 - `build.py chain check-all` — run legal, Python, and C++ checks
 - `build.py chain build-run-windows` / `build-run-linux` / `build-run-macos` / `build-run-web` — build and launch in one step
-- `build.py chain for-testing` / `for-release` — batch groups from `config/build-for.json`
+- `build.py chain for-testing` / `for-release` / `for-private` — batch groups from `config/build-for.json` (`for-private` builds all private targets into `private/` and is never published)

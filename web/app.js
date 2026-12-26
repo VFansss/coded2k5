@@ -270,6 +270,47 @@ async function selectIso(file, saveToOpfs, forcedSlot = null) {
   }
 }
 
+class HttpRangeFile {
+  constructor(url, name, size) {
+    this.url = url;
+    this.name = name;
+    this.size = size;
+  }
+  slice(start, end) {
+    const s = Math.max(0, Math.floor(start || 0));
+    const e = Math.min(this.size, Math.floor(end == null ? this.size : end));
+    const url = this.url;
+    return {
+      async arrayBuffer() {
+        if (e <= s) return new ArrayBuffer(0);
+        const res = await fetch(url, { headers: { Range: `bytes=${s}-${e - 1}` } });
+        if (!res.ok) throw new Error(`HTTP ${res.status} reading bundled ISO`);
+        return res.arrayBuffer();
+      },
+    };
+  }
+}
+
+async function tryLoadBundledIsos() {
+  try {
+    const res = await fetch("bundled-isos.json", { cache: "no-store" });
+    if (!res.ok) return false;
+    const manifest = await res.json();
+    let any = false;
+    for (const key of ["ca1", "ca2"]) {
+      const item = manifest?.[key];
+      if (!item?.url || !item.size || gameSlots[key].file) continue;
+      const rf = new HttpRangeFile(item.url, item.name || `${key}.iso`, Number(item.size));
+      await selectIso(rf, false, key);
+      any = true;
+    }
+    if (any) log("Private bundled ISOs detected (Coded Arms & Contagion)");
+    return any;
+  } catch {
+    return false;
+  }
+}
+
 async function tryLoadCachedIso() {
   if (!navigator.storage?.getDirectory) return false;
   let anyFound = false;
@@ -595,9 +636,11 @@ window.Module = {
     runtimeReady = true;
     $("version-badge").textContent = ver;
     log(`coded2k5 ${ver} WebAssembly ready`);
-    tryLoadCachedIso().then(() => {
-      updateGameSwitcherUi();
-    });
+    tryLoadCachedIso()
+      .then(() => tryLoadBundledIsos())
+      .then(() => {
+        updateGameSwitcherUi();
+      });
   },
   onVblank(_cpuMs, _gpuMs, _flips, _rate, gameplayFlag, asyncOnlineFlag) {
     const nowGameplay = gameplayFlag !== 0;

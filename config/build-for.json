@@ -8,5 +8,10 @@
     "windows",
     "web",
     "android"
+  ],
+  "private": [
+    "windows-private",
+    "web-private",
+    "android-private"
   ]
 }

@@ -14,6 +14,10 @@ fun signingValue(name: String): String? =
     (findProperty(name) as String?) ?: System.getenv(name.uppercase().replace('.', '_'))
 
 val releaseKeystore = signingValue("coded2k5.android.keystore.path")
+val bundleAssetsDir: String? =
+    (findProperty("coded2k5.bundleAssetsDir") as String?)?.takeIf { it.isNotBlank() }
+val hasBundledDiscs: Boolean =
+    bundleAssetsDir != null && file(bundleAssetsDir).isDirectory
 
 android {
     namespace = "org.coded2k5.app"
@@ -26,6 +30,7 @@ android {
         targetSdk = 37
         versionCode = maxOf(gameVersionCode, 1)
         versionName = gameVersion
+        buildConfigField("boolean", "HAS_BUNDLED_DISCS", hasBundledDiscs.toString())
 
         ndk {
             abiFilters += (findProperty("coded2k5.abis") as String? ?: "arm64-v8a").split(",").map { it.trim() }
@@ -81,6 +86,15 @@ android {
         jniLibs {
             useLegacyPackaging = false
         }
+    }
+
+    androidResources {
+        // Avoid re-compressing large already-compressed disc archives/videos in private bundled builds.
+        noCompress += listOf("arc", "pmf", "bin", "at3", "wav", "ogg", "pak", "utx", "ukx", "usx", "u", "uax", "unr", "iso")
+    }
+
+    if (hasBundledDiscs) {
+        sourceSets.getByName("main").assets.directories.add(file(bundleAssetsDir!!).absolutePath)
     }
 
     lint {

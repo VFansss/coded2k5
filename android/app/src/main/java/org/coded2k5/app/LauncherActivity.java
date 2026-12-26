@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
@@ -76,6 +77,7 @@ public final class LauncherActivity extends Activity {
     private final GameCard ca1Card = new GameCard();
     private final GameCard ca2Card = new GameCard();
     private Button scaleBtn;
+    private volatile boolean unpackingBundled = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,6 +87,9 @@ public final class LauncherActivity extends Activity {
                 DocumentsContract.buildRootsUri(getPackageName() + ".saves"), null);
         buildUi();
         refreshState();
+        if (BuildConfig.HAS_BUNDLED_DISCS && (!hasGame("disc") || !hasGame("disc_contagion"))) {
+            unpackBundledDiscs();
+        }
     }
 
     @Override
@@ -537,6 +542,96 @@ public final class LauncherActivity extends Activity {
         updateGameCard(ca1Card, "disc", "PLAY CODED ARMS", "ULES-00124 / ULUS-10019");
         updateGameCard(ca2Card, "disc_contagion", "PLAY CONTAGION", "ULES-00718 / ULUS-10249");
         refreshSaves();
+    }
+
+    private void unpackBundledDiscs() {
+        if (unpackingBundled) return;
+        unpackingBundled = true;
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                if (!hasGame("disc") && hasBundledAsset("bundled_disc")) {
+                    unpackOneBundledDisc("bundled_disc", "disc", ca1Card, "Coded Arms");
+                }
+                if (!hasGame("disc_contagion") && hasBundledAsset("bundled_disc_contagion")) {
+                    unpackOneBundledDisc("bundled_disc_contagion", "disc_contagion", ca2Card, "Contagion");
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "Bundled disc unpack failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            } finally {
+                unpackingBundled = false;
+                runOnUiThread(this::refreshState);
+            }
+        });
+    }
+
+    private boolean hasBundledAsset(String assetRoot) {
+        try (InputStream ignored = getAssets().open(assetRoot + "/PSP_GAME/SYSDIR/BOOT.BIN")) {
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void unpackOneBundledDisc(String assetRoot, String dirName, GameCard ui, String label) throws Exception {
+        AssetManager am = getAssets();
+        java.util.ArrayList<String> files = new java.util.ArrayList<>();
+        collectBundledAssets(am, assetRoot, "", files);
+        if (files.isEmpty()) return;
+
+        File staging = new File(getFilesDir(), dirName + "_staging");
+        deleteRecursive(staging);
+        if (!staging.mkdirs()) throw new java.io.IOException("Cannot create staging directory");
+
+        byte[] buf = new byte[65536];
+        int total = files.size();
+        int done = 0;
+        try {
+            for (String rel : files) {
+                File out = new File(staging, rel);
+                File parent = out.getParentFile();
+                if (parent != null && !parent.isDirectory()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    parent.mkdirs();
+                }
+                try (InputStream is = am.open(assetRoot + "/" + rel);
+                     FileOutputStream fos = new FileOutputStream(out)) {
+                    int n;
+                    while ((n = is.read(buf)) > 0) fos.write(buf, 0, n);
+                }
+                done++;
+                final int d = done;
+                if (d == 1 || d == total || (d % 8) == 0) {
+                    runOnUiThread(() -> {
+                        if (ui.status != null) {
+                            ui.status.setText("Unpacking bundled " + label + "… " + d + "/" + total);
+                        }
+                    });
+                }
+            }
+            File target = discDir(dirName);
+            deleteRecursive(target);
+            if (!staging.renameTo(target)) throw new java.io.IOException("Failed to finalize " + dirName);
+        } catch (Exception e) {
+            deleteRecursive(staging);
+            throw e;
+        }
+        runOnUiThread(this::refreshState);
+    }
+
+    private static void collectBundledAssets(AssetManager am, String assetPath, String relPrefix,
+                                             java.util.List<String> out) throws java.io.IOException {
+        String[] children = am.list(assetPath);
+        if (children == null || children.length == 0) {
+            if (!relPrefix.isEmpty()) out.add(relPrefix);
+            return;
+        }
+        for (String name : children) {
+            String childAsset = assetPath + "/" + name;
+            String childRel = relPrefix.isEmpty() ? name : (relPrefix + "/" + name);
+            String[] sub = am.list(childAsset);
+            if (sub != null && sub.length > 0) collectBundledAssets(am, childAsset, childRel, out);
+            else out.add(childRel);
+        }
     }
 
     private void confirmRemoveIso(String title, String dirName) {

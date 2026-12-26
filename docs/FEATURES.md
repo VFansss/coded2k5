@@ -54,3 +54,8 @@
 - **Criteria:** Match `bomb2k5`'s Android launcher experience and expose both games' Memory Cards cleanly in Android's system Files app without exposing extracted disc data.
 - **How:** `LauncherActivity.java` provides a GitHub header link, per-game Change/Remove ISO actions, per-game Memory Card recap + E2EE Sync + ZIP Export/Import (`SaveBackup.java`), full Options (60 FPS, Resolution Scale, Show FPS, Skip Intro, Smooth Aim, Invert Y, Debug Mode), Controls overview, and About/Donate/Releases/Compatibility links. `CodedDocumentsProvider.java` exposes both `ms0` (*Coded Arms*) and `ms0_contagion` (*Contagion*) roots in Android's Files app with strict canonical-path sandboxing.
 - **Status:** Implemented and verified.
+
+## Local Private Builds (Dual-ISO, Never Redistributed)
+- **Criteria:** Support local-only private builds (`windows-private`, `linux-private`, `macos-private`, `web-private`, `android-private`, and `chain for-private`) under gitignored `private/` that bundle **both** *Coded Arms* and *Coded Arms: Contagion* together and fail with a clear error if either ISO is missing from `.references/`. Public builds in `dist/` remain 100% free of game data.
+- **How:** `tools/disc.py` (`CONTAGION_DISC_IDS`), `build.py` (`find_both_isos()`, `need_both_discs()`, `cmd_build_*_private`, `cmd_run_*_private`), `config/build-for.json` (`"private"` group), `src/app/main.cpp` (`SDL_GetBasePath()` bundled disc detection), `android/app/build.gradle.kts` (`-Pcoded2k5.bundleAssetsDir` + `HAS_BUNDLED_DISCS`), `LauncherActivity.java` (automatic first-run unpack of both bundled discs), and `web/app.js` (`HttpRangeFile` + `bundled-isos.json`).
+- **Status:** Implemented and tested (`tests/test_build.py`).

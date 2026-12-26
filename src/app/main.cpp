@@ -412,6 +412,15 @@ int main(int argc, char** argv) {
     SDL_free(pref);
     fs::path disc_ca1 = data_root / "disc";
     fs::path disc_ca2 = data_root / "disc_contagion";
+    if (const char* base = SDL_GetBasePath()) {
+        const fs::path exe_dir = from_utf8(base);
+        if (!coded2k5::has_coded_arms(disc_ca1) && coded2k5::has_coded_arms(exe_dir / "disc")) {
+            disc_ca1 = exe_dir / "disc";
+        }
+        if (!coded2k5::has_contagion(disc_ca2) && coded2k5::has_contagion(exe_dir / "disc_contagion")) {
+            disc_ca2 = exe_dir / "disc_contagion";
+        }
+    }
     fs::path disc = opt.disc;
     fs::path memstick = data_root / "ms0";
     fs::path settings_file = data_root / "settings.ini";
