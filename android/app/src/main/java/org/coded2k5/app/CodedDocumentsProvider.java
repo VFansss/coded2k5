@@ -127,7 +127,7 @@ public final class CodedDocumentsProvider extends DocumentsProvider {
                 .add(Root.COLUMN_DOCUMENT_ID, ROOT_ID)
                 .add(Root.COLUMN_TITLE, app.loadLabel(ctx().getPackageManager()) + (debug ? " (debug)" : ""))
                 .add(Root.COLUMN_SUMMARY, "Memory Card")
-                .add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
+                .add(Root.COLUMN_ICON, app.icon)
                 .add(Root.COLUMN_FLAGS, Root.FLAG_LOCAL_ONLY | Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_IS_CHILD);
         return cursor;
     }
