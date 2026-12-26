@@ -8,6 +8,7 @@ Tested edition: **Coded Arms (Europe) (`ULES-00124`, v1.00)**.
 | Opening Movie | Supported (Media Foundation) | Supported (WebCodecs) | Supported (MediaCodec) | `opening.pmf` |
 | Title & Main Menu | Played (headless verified) | Built & verified | Built & verified | `PRESS START BUTTON`, `New Game / Load Game`, Name Entry, Terminal, BGM playing |
 | 3D Gameplay & Level Progression | Played (headless verified) | Built & verified | Built & verified | Sector 01 & 02 3D rendering, combat, weapon fire, Gate exit & progression (`LV. 01/06` -> `LV. 02/06`) verified via `--autoplay` |
+| Ending & Staff Roll Credits | Played (headless verified) | Built & verified | Built & verified | Sector Clear -> `ending.pmf` -> Staff Roll credits (`Wave Bank[6]` BGM) verified headless via `--debug-ending 1` |
 | 3D GE Bezier Geometry | Implemented | Implemented | Implemented | GE `0x05` 4×4 bicubic Bezier tessellation (`patches/0020-ge-bezier.patch`) + per-frame TexFlush optimization (`patches/0021-ge-texflush-per-frame.patch`) |
 | 60 FPS Mode | Implemented (preselected) | Implemented (preselected) | Implemented (preselected) | 60 Hz host pacing + 60 FPS menus; authentic in-level physics |
 | Smooth Aim | Implemented (Mouse + Right Stick) | Implemented (Mouse + Right Stick + Touch) | Implemented (Right Stick + Touch) | Direct yaw/pitch write, zoom-scaled, Invert Y aware |

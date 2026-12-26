@@ -361,12 +361,13 @@ bool debug_trigger_sector_clear(psprecomp::GuestMemory& memory, const Addresses&
     const std::uint32_t scene = memory.load32(addr.g_game_scene);
     if (!valid_ptr(scene) || !memory.contains(scene, 0x100u)) return false;
     if (final_ending && addr.g_game_data != 0u && memory.contains(addr.g_game_data, 0x1A40u)) {
-        // Mark 2 sectors already cleared so clearing the current sector brings total to 3
-        // and GameFlow_StateSectorClear triggers ending.pmf + Staff Roll (CAS2_LF.BPX).
+        // Mark the other two story sectors as already decoded (total = 2) and keep the current
+        // sector undecoded so GameFlow_StateSectorClear recounts 2 -> 3 and launches ending.pmf + Staff Roll.
+        const std::uint8_t cur_sector = memory.load8(addr.g_game_data + 0x198Fu);
+        for (std::uint8_t s = 0; s < 8u; ++s) {
+            memory.store8(addr.g_game_data + 0x199Eu + s, s == cur_sector ? 0u : 1u);
+        }
         memory.store8(addr.g_game_data + 0x1990u, 2u);
-        memory.store8(addr.g_game_data + 0x199Eu, 1u);
-        memory.store8(addr.g_game_data + 0x199Fu, 1u);
-        memory.store8(addr.g_game_data + 0x19A0u, 1u);
     }
     // End reason 2 = Sector Clear (Boss Defeated) -> GameFlow_StateSectorClear.
     memory.store16(scene + kGameSceneLevelEndOffset, 2u);
