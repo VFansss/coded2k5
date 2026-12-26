@@ -27,6 +27,7 @@ struct Addresses {
     std::uint32_t g_obj_mgr = 0;
     std::uint32_t g_ammo_reserve = 0;
     std::uint32_t g_ammo_param_table = 0;
+    std::uint32_t g_game_data = 0;
 };
 
 struct PlayerTelemetry {
@@ -57,5 +58,6 @@ PlayerTelemetry read_telemetry(const psprecomp::GuestMemory& memory, const Addre
 bool aim_at_nearest_enemy(psprecomp::GuestMemory& memory, const Addresses& addr, float& out_dist);
 int debug_defeat_enemies(psprecomp::GuestMemory& memory, const Addresses& addr);
 bool debug_teleport_to_gimmick(psprecomp::GuestMemory& memory, const Addresses& addr, int index);
+bool debug_trigger_sector_clear(psprecomp::GuestMemory& memory, const Addresses& addr, bool final_ending);
 
 }  // namespace coded2k5

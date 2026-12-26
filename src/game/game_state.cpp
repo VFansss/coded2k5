@@ -117,6 +117,7 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .g_obj_mgr = 0x09BE58E8u,
             .g_ammo_reserve = 0x09BF4124u,
             .g_ammo_param_table = 0x09BF4114u,
+            .g_game_data = 0x09BEDCC4u,
         };
     }
     if (match_set_frame_interval(memory, 0x08879E60u)) {
@@ -133,6 +134,7 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory) {
             .g_obj_mgr = 0x09BDB068u,
             .g_ammo_reserve = 0x09BE98A4u,
             .g_ammo_param_table = 0x09BE9894u,
+            .g_game_data = 0x09BE3444u,
         };
     }
     return {};
@@ -352,6 +354,23 @@ bool debug_teleport_to_gimmick(psprecomp::GuestMemory& memory, const Addresses& 
         return true;
     }
     return false;
+}
+
+bool debug_trigger_sector_clear(psprecomp::GuestMemory& memory, const Addresses& addr, bool final_ending) {
+    if (addr.edition == Edition::Unknown || addr.g_game_scene == 0u) return false;
+    const std::uint32_t scene = memory.load32(addr.g_game_scene);
+    if (!valid_ptr(scene) || !memory.contains(scene, 0x100u)) return false;
+    if (final_ending && addr.g_game_data != 0u && memory.contains(addr.g_game_data, 0x1A40u)) {
+        // Mark 2 sectors already cleared so clearing the current sector brings total to 3
+        // and GameFlow_StateSectorClear triggers ending.pmf + Staff Roll (CAS2_LF.BPX).
+        memory.store8(addr.g_game_data + 0x1990u, 2u);
+        memory.store8(addr.g_game_data + 0x199Eu, 1u);
+        memory.store8(addr.g_game_data + 0x199Fu, 1u);
+        memory.store8(addr.g_game_data + 0x19A0u, 1u);
+    }
+    // End reason 2 = Sector Clear (Boss Defeated) -> GameFlow_StateSectorClear.
+    memory.store16(scene + kGameSceneLevelEndOffset, 2u);
+    return true;
 }
 
 }  // namespace coded2k5

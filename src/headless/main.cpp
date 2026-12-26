@@ -62,6 +62,7 @@ struct Options {
     bool dev_flags = false;
     bool autoplay = false;
     bool debug_clear = false;
+    bool debug_ending = false;
     int target_sector = 0;
     int target_stage = 0;
     int target_level = 0;
@@ -100,6 +101,7 @@ bool parse(int argc, char** argv, Options& o) {
         else if (flag == "--dev-flags") o.dev_flags = value != "0";
         else if (flag == "--autoplay") o.autoplay = value != "0";
         else if (flag == "--debug-clear") o.debug_clear = value != "0";
+        else if (flag == "--debug-ending") o.debug_ending = value != "0";
         else if (flag == "--sector") o.target_sector = std::stoi(value);
         else if (flag == "--stage") o.target_stage = std::stoi(value);
         else if (flag == "--level") o.target_level = std::stoi(value);
@@ -237,7 +239,11 @@ struct Autoplay {
                 pad.y = 40u;  // Advance forward
             }
 
-            if (o.debug_clear && gameplay_frames > 60 && gameplay_frames % 40 == 0) {
+            if (o.debug_ending && gameplay_frames == 90) {
+                if (coded2k5::debug_trigger_sector_clear(mem, addr, true)) {
+                    std::cout << "[autoplay] triggered Sector Clear -> Final Ending sequence at frame " << frame << std::endl;
+                }
+            } else if (o.debug_clear && gameplay_frames > 60 && gameplay_frames % 40 == 0) {
                 const int defeated = coded2k5::debug_defeat_enemies(mem, addr);
                 if (defeated > 0) {
                     std::cout << "[autoplay] debug-clear defeated " << defeated << " enemies\n";
