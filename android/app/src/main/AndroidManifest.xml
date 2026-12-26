@@ -42,7 +42,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
 
         <provider
-            android:name="org.hell2k.app.SaveDocumentsProvider"
+            android:name=".CodedDocumentsProvider"
             android:authorities="${applicationId}.saves"
             android:exported="true"
             android:grantUriPermissions="true"

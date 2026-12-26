@@ -94,7 +94,7 @@ Session::Session(const Config& config)
     kernel_->install(imports);
     if (config.skip_intro) kernel_->set_movie_decoder(nullptr);
     if (title_ == GameTitle::Contagion) contagion::install(rt);
-    else install_coded_arms(rt);
+    else install_coded_arms(rt, config.system_language);
     if (regionjit::available())
         regionjit::start(rt, {.code_start = start, .code_end = end, .background = config.jit_in_background});
     kernel_->boot(elf.runtime_entry(base), module->gp, kGuestPath);

@@ -1,5 +1,6 @@
 package org.coded2k5.app;
 
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,9 +19,19 @@ import android.widget.FrameLayout;
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 public final class GameActivity extends SDLActivity {
     public static final String EXTRA_DISC_DIR = "disc_dir";
+    public static final String EXTRA_FPS60 = "fps60";
+    public static final String EXTRA_SHOW_FPS = "show_fps";
+    public static final String EXTRA_SMOOTH_AIM = "smooth_aim";
+    public static final String EXTRA_INVERT_Y = "invert_y";
+    public static final String EXTRA_SKIP_INTRO = "skip_intro";
+    public static final String EXTRA_SCALE = "scale";
+    public static final String EXTRA_DEBUG_MODE = "debug_mode";
 
     public static native void nativeSetPaths(String disc, String ms);
     public static native void nativeSetTouchPad(int buttons, int lx, int ly, float aimDx, float aimDy);
@@ -60,6 +71,18 @@ public final class GameActivity extends SDLActivity {
         }
     };
 
+    private boolean readBool(String key, boolean fallback) {
+        Intent in = getIntent();
+        if (in != null && in.hasExtra(key)) return in.getBooleanExtra(key, fallback);
+        return getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE).getBoolean(key, fallback);
+    }
+
+    private int readInt(String key, int fallback) {
+        Intent in = getIntent();
+        if (in != null && in.hasExtra(key)) return in.getIntExtra(key, fallback);
+        return getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE).getInt(key, fallback);
+    }
+
     @Override
     protected String[] getLibraries() {
         return new String[]{"SDL3", "main"};
@@ -67,9 +90,12 @@ public final class GameActivity extends SDLActivity {
 
     @Override
     protected String[] getArguments() {
-        var prefs = getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
-        boolean debugMode = prefs.getBoolean("debug_mode", false);
-        boolean is60 = prefs.getBoolean("fps60", true);
+        boolean debugMode = readBool(EXTRA_DEBUG_MODE, false);
+        boolean is60 = readBool(EXTRA_FPS60, true);
+        boolean smoothAim = readBool(EXTRA_SMOOTH_AIM, true);
+        boolean invertY = readBool(EXTRA_INVERT_Y, false);
+        boolean skipIntro = readBool(EXTRA_SKIP_INTRO, false);
+        int scale = readInt(EXTRA_SCALE, 0);
         String discDirName = getIntent().getStringExtra(EXTRA_DISC_DIR);
         if (discDirName == null || discDirName.isEmpty()) discDirName = "disc";
         boolean isContagion = "disc_contagion".equals(discDirName);
@@ -80,19 +106,31 @@ public final class GameActivity extends SDLActivity {
         File ms = new File(getFilesDir(), msName);
         //noinspection ResultOfMethodCallIgnored
         ms.mkdirs();
-        return new String[]{
-                "--disc", disc.getAbsolutePath(),
-                "--data", ms.getAbsolutePath(),
-                "--fps", is60 ? "60" : "30"
-        };
+
+        String lang = Locale.getDefault().getLanguage();
+        if (lang == null || lang.isEmpty()) lang = "en";
+
+        List<String> args = new ArrayList<>();
+        args.add("--disc");       args.add(disc.getAbsolutePath());
+        args.add("--data");       args.add(ms.getAbsolutePath());
+        args.add("--fps");        args.add(is60 ? "60" : "30");
+        args.add("--smooth-aim"); args.add(smoothAim ? "1" : "0");
+        args.add("--invert-y");   args.add(invertY ? "1" : "0");
+        args.add("--lang");       args.add(lang);
+        if (scale > 0) {
+            args.add("--scale");  args.add(String.valueOf(scale));
+        }
+        if (skipIntro) args.add("--skip-intro");
+        if (debugMode) args.add("--debug");
+        return args.toArray(new String[0]);
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         var prefs = getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
-        boolean debugMode = prefs.getBoolean("debug_mode", false);
-        fps60 = prefs.getBoolean("fps60", true);
-        showFps = prefs.getBoolean("show_fps", true);
+        boolean debugMode = readBool(EXTRA_DEBUG_MODE, false);
+        fps60 = readBool(EXTRA_FPS60, true);
+        showFps = readBool(EXTRA_SHOW_FPS, true);
         String discDirName = getIntent().getStringExtra(EXTRA_DISC_DIR);
         if (discDirName == null || discDirName.isEmpty()) discDirName = "disc";
         boolean isContagion = "disc_contagion".equals(discDirName);

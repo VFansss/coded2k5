@@ -2,11 +2,13 @@
 
 #include "psprecomp/runtime.hpp"
 
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <set>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -135,12 +137,53 @@ bool sleep_before_read(Runtime& rt, Ctx& ctx) {
 
 }  // namespace
 
-void install_coded_arms(Runtime& rt) {
+std::uint32_t psp_language_from_code(std::string_view code) {
+    if (code.size() < 2u) return 1u;
+    const char c0 = static_cast<char>(std::tolower(static_cast<unsigned char>(code[0])));
+    const char c1 = static_cast<char>(std::tolower(static_cast<unsigned char>(code[1])));
+    const std::string two{c0, c1};
+    // Standard Sony PSP PSP_SYSTEMPARAM_LANGUAGE_* values
+    if (two == "ja") return 0u;
+    if (two == "en") return 1u;
+    if (two == "fr") return 2u;
+    if (two == "es") return 3u;
+    if (two == "de") return 4u;
+    if (two == "it") return 5u;
+    if (two == "nl") return 6u;
+    if (two == "pt") return 7u;
+    if (two == "ru") return 8u;
+    if (two == "ko") return 9u;
+    if (two == "zh") return 10u;
+    return 1u;  // English fallback
+}
+
+void install_coded_arms(Runtime& rt, std::uint32_t system_language) {
     g_movie_picture = false;
     g_slow_reads.clear();
     install_modules(rt);
     install_memory_stick(rt);
     install_clock(rt);
+
+    // Report host system language via standard PSP system-param & impose APIs (ULES-00124 supports En/Fr/De/Es/It).
+    const std::uint32_t lang = system_language <= 11u ? system_language : 1u;
+    rt.register_hle("sceUtility", 0xA5DA2406u, [lang](Runtime& r, Ctx& ctx) {  // sceUtilityGetSystemParamInt
+        std::uint32_t value = 0u;
+        switch (ctx.gpr[4]) {
+            case 2: case 3: case 4: case 5: case 6: case 7: break;
+            case 8: value = lang; break;  // PSP_SYSTEMPARAM_ID_INT_LANGUAGE
+            case 9: value = 1u; break;    // Cross confirms
+            default:
+                finish(ctx, 0x80110103u);  // PSP_SYSTEMPARAM_RETVAL_FAIL
+                return;
+        }
+        store(r, ctx.gpr[5], value);
+        finish(ctx, 0u);
+    });
+    rt.register_hle("sceImpose", 0x24FD7BCFu, [lang](Runtime& r, Ctx& ctx) {  // sceImposeGetLanguageMode
+        store(r, ctx.gpr[4], lang);
+        store(r, ctx.gpr[5], 1u);  // Cross confirms
+        finish(ctx, 0u);
+    });
 
     // sceDisplayGetMode(mode*, width*, height*)
     rt.register_hle("sceDisplay", 0xDEA197D4, [](Runtime& r, Ctx& ctx) {

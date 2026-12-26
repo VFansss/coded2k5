@@ -4,6 +4,7 @@
 #include "android.hpp"
 #endif
 #include "audio.hpp"
+#include "coded_arms.hpp"
 #include "player_files.hpp"
 #include "region_jit.hpp"
 #include "screen.hpp"
@@ -39,6 +40,7 @@ struct Options {
     fs::path data;
     fs::path iso;
     std::string game;  // "", "ca1", "contagion"
+    std::string lang;  // optional ISO 639-1 tag (e.g. "it", "fr", "de", "es", "en")
     int capture_frame = 0;
     fs::path capture_path;
     coded2k5::Screen::Options screen;
@@ -47,6 +49,8 @@ struct Options {
     bool skip_intro = false;
     bool jit = true;
     bool smooth_aim = true;
+    bool invert_y = false;
+    bool has_invert_y = false;
     bool debug = false;
 };
 
@@ -63,6 +67,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         if (flag == "--disc") o.disc = from_utf8(val);
         else if (flag == "--data") o.data = from_utf8(val);
         else if (flag == "--game") o.game = val;
+        else if (flag == "--lang") o.lang = val;
         else if (flag == "--capture") {
             const std::string s(val);
             const auto sep = s.find(':');
@@ -75,6 +80,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (flag == "--scale") o.screen.scale = std::atoi(val);
         else if (flag == "--jit") o.jit = std::atoi(val) != 0;
         else if (flag == "--smooth-aim") o.smooth_aim = std::atoi(val) != 0;
+        else if (flag == "--invert-y") { o.invert_y = std::atoi(val) != 0; o.has_invert_y = true; }
         else if (flag == "--debug-mode") o.debug = std::atoi(val) != 0;
         else return false;
     }
@@ -409,8 +415,28 @@ int main(int argc, char** argv) {
     if (opt.screen.scale != 0) settings.scale = opt.screen.scale;
     if (opt.skip_intro) settings.skip_intro = true;
     settings.smooth_aim = opt.smooth_aim;
+    if (opt.has_invert_y) settings.invert_y = opt.invert_y;
     if (opt.debug || (std::getenv("CODED2K5_DEBUG") && std::string(std::getenv("CODED2K5_DEBUG")) == "1")) {
         settings.debug_mode = true;
+    }
+#ifdef __ANDROID__
+    // Match bomb2k5: keep GL on SDL's event thread on Android so EGL SwapWindow does not phase-lock
+    // GeWorker against SurfaceFlinger VSync at 30 FPS and surface recreation stays safe.
+    opt.screen.threads = false;
+#endif
+
+    // Resolve host system language for Coded Arms (ULES-00124 supports En/Fr/De/Es/It natively).
+    std::uint32_t sys_lang = 1u;
+    if (!opt.lang.empty()) {
+        sys_lang = coded2k5::psp_language_from_code(opt.lang);
+    } else {
+        int loc_count = 0;
+        if (SDL_Locale** locales = SDL_GetPreferredLocales(&loc_count)) {
+            if (loc_count > 0 && locales[0] && locales[0]->language) {
+                sys_lang = coded2k5::psp_language_from_code(locales[0]->language);
+            }
+            SDL_free(locales);
+        }
     }
 #ifndef __ANDROID__
     if (settings.debug_mode) {
@@ -493,6 +519,7 @@ int main(int argc, char** argv) {
             .simulated_clock = false,
             .target_fps = settings.target_fps,
             .smooth_aim = settings.smooth_aim,
+            .system_language = sys_lang,
         });
 
         if (!settings.skip_intro) {

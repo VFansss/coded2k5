@@ -342,6 +342,12 @@ async function startGame() {
       log(`AudioWorklet fallback: ${e.message}`);
     }
 
+    // Forward browser language to PSP system param (ULES-00124 supports En/Fr/De/Es/It)
+    if (typeof Module._coded_set_language === "function") {
+      const tag = (navigator.language || "en").slice(0, 2).toLowerCase();
+      const map = { ja: 0, en: 1, fr: 2, es: 3, de: 4, it: 5, nl: 6, pt: 7, ru: 8, ko: 9, zh: 10 };
+      Module._coded_set_language(map[tag] ?? 1);
+    }
     const ok = Module._coded_start(1, 0, settings.jit ? 1 : 0, settings.skipIntro ? 1 : 0, settings.rate, settings.debugMode ? 1 : 0);
     if (!ok) throw new Error("Runtime failed to start.");
     Module._coded_smooth_aim(settings.smoothAim ? 1 : 0);

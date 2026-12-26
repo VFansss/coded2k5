@@ -44,3 +44,13 @@
 - **Criteria:** Support both *Coded Arms* (`ULES-00124` / `ULUS-10019`) and *Coded Arms: Contagion* (`ULES-00718` / `ULUS-10249`) with strictly separated game code in `src/game/`, allowing the player to load the two ISOs separately and choose which game to launch on Windows, Web, and Android.
 - **How:** Dedicated `src/game/contagion/` module (`contagion.{hpp,cpp}`, `contagion_state.{hpp,cpp}`) with VTimer HLE, `jkPsmfPlayer` HLE, `sceRtcGetAccumulativeTime`, and `patches/0022-io-clamp-read-to-file-size.patch`. Dual-game UI in `src/app/main.cpp` (`disc/` vs `disc_contagion/`), `web/` (two independent OPFS ISO slots with auto-routing by `DISC_ID`), and `android/` (two launcher cards passing `EXTRA_DISC_DIR`).
 - **Status:** Implemented, unit-tested (`tests/test_contagion.cpp`), and verified booting `ULES-00718` to Title & Profile menus with 3D graphics and ATRAC3+ music.
+
+## Automatic System Language Detection
+- **Criteria:** Launch *Coded Arms* (`ULES-00124`, En/Fr/De/Es/It) automatically in the player's OS/browser language without memory hacks while respecting any saved in-game language choice.
+- **How:** `coded2k5::psp_language_from_code()` maps Android (`Locale.getDefault()`), Desktop (`SDL_GetPreferredLocales()`), and Web (`navigator.language`) to Sony PSP `PSP_SYSTEMPARAM_LANGUAGE_*` codes returned by `sceUtilityGetSystemParamInt(8)` and `sceImposeGetLanguageMode()` in `src/game/coded_arms.cpp`.
+- **Status:** Implemented and unit-tested (`tests/test_game_state.cpp`).
+
+## Android Launcher Parity & Dual-Game DocumentProvider
+- **Criteria:** Match `bomb2k5`'s Android launcher experience and expose both games' Memory Cards cleanly in Android's system Files app without exposing extracted disc data.
+- **How:** `LauncherActivity.java` provides a GitHub header link, per-game Change/Remove ISO actions, per-game Memory Card recap + E2EE Sync + ZIP Export/Import (`SaveBackup.java`), full Options (60 FPS, Resolution Scale, Show FPS, Skip Intro, Smooth Aim, Invert Y, Debug Mode), Controls overview, and About/Donate/Releases/Compatibility links. `CodedDocumentsProvider.java` exposes both `ms0` (*Coded Arms*) and `ms0_contagion` (*Contagion*) roots in Android's Files app with strict canonical-path sandboxing.
+- **Status:** Implemented and verified.

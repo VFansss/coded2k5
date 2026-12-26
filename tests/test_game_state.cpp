@@ -1,3 +1,4 @@
+#include "coded_arms.hpp"
 #include "game_state.hpp"
 
 #include "psprecomp/runtime.hpp"
@@ -153,6 +154,18 @@ int main() {
         mem.load32(0x0890A7A8u) != 0x8C430008u ||
         mem.load32(0x0890A7ACu) != 0xAE030008u) {
         std::cerr << "patch_disable_multiplayer failed\n";
+        return 1;
+    }
+
+    if (coded2k5::psp_language_from_code("it") != 5u ||
+        coded2k5::psp_language_from_code("it-IT") != 5u ||
+        coded2k5::psp_language_from_code("FR") != 2u ||
+        coded2k5::psp_language_from_code("es-ES") != 3u ||
+        coded2k5::psp_language_from_code("de-DE") != 4u ||
+        coded2k5::psp_language_from_code("en-US") != 1u ||
+        coded2k5::psp_language_from_code("xx") != 1u ||
+        coded2k5::psp_language_from_code("") != 1u) {
+        std::cerr << "psp_language_from_code failed\n";
         return 1;
     }
 
