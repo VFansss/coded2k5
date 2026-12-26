@@ -5,10 +5,10 @@
 - **How:** Shared `hell2k_host` submodule (`patches/0001..0020`) + `src/jit/` Region JIT + `src/game/` Coded Arms adapter + platform frontends in `src/app/`, `src/web/`, `web/`, and `android/`.
 - **Status:** Implemented and verified (`dist/windows`, `dist/web`, `dist/android-debug`, all passing `build.py check legal`).
 
-## 60 FPS mode (preselected everywhere)
-- **Criteria:** Smooth 60 FPS presentation without breaking in-level movement speed or physics, preselected by default across Windows, Web, and Android, with option to switch to 30 FPS or 20 FPS authentic pacing.
-- **How:** Host loop and Smooth Aim run at 60 Hz; `coded2k5::game::apply_frame_rate()` sets `g_system + 0x10` to `1` in menus/UI while preserving authentic in-level physics step (`interval = 3` in gameplay) so movement is never sped up 3x.
-- **Status:** Implemented and preselected on Windows, Web, and Android (`tests/test_game_state.cpp`).
+## True 60 FPS mode (preselected everywhere, live toggle)
+- **Criteria:** Smooth 60 FPS gameplay in both menus and 3D levels at authentic 1.0x movement/physics speed, preselected by default across Windows, Web, and Android, with live in-game toggle and Extra Options switch back to original 20/30 FPS.
+- **How:** `coded2k5::apply_frame_rate()` sets `g_system` (`interval = 1`, `60 FPS`) and updates `g_objMgr` timescale (`+0x158 = 30/fps = 0.5f`, `+0x15C = fps/30 = 2.0f`) live each frame; live toggle via `F5` (Desktop/Web), stage bar button + Extra Options (Web), and top-right HUD button + Launcher switch (Android).
+- **Status:** Implemented, calibrated (43.9 units/s at 60 FPS vs 43.2 units/s original 20 FPS), and preselected everywhere (`tests/test_game_state.cpp`).
 
 ## Smooth Aim (Dual-Stick / Touch-Drag / Mouse)
 - **Criteria:** Direct analog camera yaw/pitch control on right stick (gamepad), touch drag (mobile/web), and mouse (desktop/web), replacing the original face-button digital look while keeping sensitivity, zoom scaling, and Invert Y consistent.

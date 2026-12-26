@@ -361,6 +361,15 @@ int main(int argc, char** argv) {
                         settings.fullscreen = !settings.fullscreen;
                         SDL_SetWindowFullscreen(window, settings.fullscreen);
                         settings.save(settings_file);
+                    } else if (ev.key.scancode == SDL_SCANCODE_F5) {
+                        settings.target_fps = (settings.target_fps > 30) ? 30 : 60;
+                        session.set_target_fps(settings.target_fps);
+                        settings.save(settings_file);
+                        std::string title = std::string("coded2k5 ") + coded2k5::version() +
+                                            (settings.target_fps > 30 ? " — 60 FPS" : " — Original FPS") +
+                                            (settings.debug_mode ? " [DEBUG — ms0_debug]" : "");
+                        SDL_SetWindowTitle(window, title.c_str());
+                        std::cout << "[fps] mode=" << (settings.target_fps > 30 ? "60 FPS" : "Original 20/30 FPS") << '\n';
                     } else if (ev.key.scancode == SDL_SCANCODE_ESCAPE && mouse_captured) {
                         mouse_captured = false;
                         SDL_SetWindowRelativeMouseMode(window, false);
@@ -402,6 +411,7 @@ int main(int argc, char** argv) {
             }
 #ifdef __ANDROID__
             coded2k5::android::notify_gameplay(gameplay);
+            session.set_target_fps(coded2k5::android::target_fps());
 #endif
             bool physical_used = false;
             const auto pad = read_input(gamepad, gameplay, mouse_captured, mouse_dx, mouse_dy, settings, physical_used);

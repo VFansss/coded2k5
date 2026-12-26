@@ -572,8 +572,21 @@ document.addEventListener("DOMContentLoaded", () => {
     else $("stage").requestFullscreen?.();
   });
 
+  const syncRateUi = () => {
+    $("rate").value = String(settings.rate);
+    const btn = $("fps-toggle");
+    if (btn) btn.textContent = settings.rate > 30 ? "60 FPS" : "Orig FPS";
+  };
+  const setRate = (nextRate) => {
+    settings.rate = nextRate > 30 ? 60 : 30;
+    saveSettings();
+    syncRateUi();
+    if (running) Module._coded_rate(settings.rate);
+  };
+  syncRateUi();
+  $("fps-toggle")?.addEventListener("click", () => setRate(settings.rate > 30 ? 30 : 60));
+
   // Extra Options modal (60 FPS preselected!)
-  $("rate").value = String(settings.rate);
   $("smooth-aim").checked = settings.smoothAim;
   $("invert-y").checked = settings.invertY;
   $("aim-sens").value = String(settings.aimSens);
@@ -585,11 +598,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("options-btn").addEventListener("click", () => { $("options-modal").hidden = false; });
   $("opt-close").addEventListener("click", () => { $("options-modal").hidden = true; });
-  $("rate").addEventListener("change", (e) => {
-    settings.rate = Number(e.target.value);
-    saveSettings();
-    if (running) Module._coded_rate(settings.rate);
-  });
+  $("rate").addEventListener("change", (e) => setRate(Number(e.target.value)));
   $("smooth-aim").addEventListener("change", (e) => {
     settings.smoothAim = e.target.checked;
     saveSettings();
@@ -655,6 +664,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("keydown", (e) => {
     if (!running) return;
+    if (e.code === "F5") {
+      e.preventDefault();
+      setRate(settings.rate > 30 ? 30 : 60);
+      return;
+    }
     keysDown.add(e.code);
     hideTouchOnPhysical();
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) {

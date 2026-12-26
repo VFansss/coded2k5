@@ -44,6 +44,7 @@ std::atomic<bool> g_in_gameplay{false};
 std::atomic<bool> g_physical_pulse{false};
 std::atomic<float> g_fps{0.0f};
 std::atomic<bool> g_jit{false};
+std::atomic<int> g_target_fps{60};
 
 }  // namespace
 
@@ -80,6 +81,7 @@ void report_fps(float fps, bool jit_active) {
     g_fps.store(fps, std::memory_order_relaxed);
     g_jit.store(jit_active, std::memory_order_relaxed);
 }
+int target_fps() { return g_target_fps.load(std::memory_order_relaxed); }
 
 }  // namespace coded2k5::android
 
@@ -118,6 +120,10 @@ JNIEXPORT jboolean JNICALL Java_org_coded2k5_app_GameActivity_nativeConsumePhysi
 
 JNIEXPORT jfloat JNICALL Java_org_coded2k5_app_GameActivity_nativeGetFps(JNIEnv*, jclass) {
     return g_fps.load(std::memory_order_relaxed);
+}
+
+JNIEXPORT void JNICALL Java_org_coded2k5_app_GameActivity_nativeSetTargetFps(JNIEnv*, jclass, jint fps) {
+    g_target_fps.store(fps <= 30 ? 30 : 60, std::memory_order_relaxed);
 }
 
 }  // extern "C"

@@ -22,6 +22,7 @@ AndroidInput take_touch_input();
 void notify_gameplay(bool in_gameplay);
 void notify_physical_input();
 void report_fps(float fps, bool jit_active);
+int target_fps();
 
 }  // namespace android
 

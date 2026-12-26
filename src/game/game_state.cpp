@@ -197,20 +197,47 @@ bool apply_smooth_aim(psprecomp::GuestMemory& memory, const Addresses& addr, flo
 }
 
 void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int target_fps) {
-    if (addr.edition == Edition::Unknown || target_fps <= 30) return;
+    if (addr.edition == Edition::Unknown) return;
     const std::uint32_t sys = memory.load32(addr.g_system);
     if (!valid_ptr(sys)) return;
-    // Menus and terminal run cleanly at 60 FPS (interval = 1). In-level gameplay uses per-frame
-    // movement steps (20 FPS base), so we keep its logic interval authentic to avoid 3x speed,
-    // while host presentation and smooth aim run at a full 60 Hz.
+
     std::uint32_t player = 0u;
-    if (player_in_control(memory, addr, player)) return;
+    const bool in_level = player_in_control(memory, addr, player) ||
+                          (valid_ptr(memory.load32(addr.g_game_scene)));
     const std::uint32_t word = memory.load32(sys + 0x10u);
     const std::uint32_t interval = word & 0xFFFFu;
-    if (interval == 2u) {
-        memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 1u);
-        memory.store32(sys + 0x0Cu, 60u);
-        store_f32(memory, sys + 0x08u, 60.0f);
+
+    if (target_fps > 30) {
+        // True 60 FPS mode: set vblank interval = 1 and update ObjMgr timescale (30/fps, fps/30)
+        // so enemies, bullets, timers, and effects scale cleanly to 60 Hz.
+        if (interval == 2u || interval == 3u) {
+            memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | 1u);
+            memory.store32(sys + 0x0Cu, 60u);
+            store_f32(memory, sys + 0x08u, 60.0f);
+        }
+        if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
+            const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
+            if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
+                store_f32(memory, mgr + 0x158u, 0.5f);  // 30.0f / 60.0f
+                store_f32(memory, mgr + 0x15Cu, 2.0f);  // 60.0f / 30.0f
+            }
+        }
+    } else {
+        // Original PSP pacing: 20 FPS (interval 3) in levels, 30 FPS (interval 2) in menus.
+        const std::uint32_t orig_interval = in_level ? 3u : 2u;
+        const std::uint32_t orig_fps = in_level ? 20u : 30u;
+        if (interval == 1u) {
+            memory.store32(sys + 0x10u, (word & 0xFFFF0000u) | orig_interval);
+            memory.store32(sys + 0x0Cu, orig_fps);
+            store_f32(memory, sys + 0x08u, static_cast<float>(orig_fps));
+        }
+        if (addr.g_obj_mgr != 0u && memory.contains(addr.g_obj_mgr, 4u)) {
+            const std::uint32_t mgr = memory.load32(addr.g_obj_mgr);
+            if (valid_ptr(mgr) && memory.contains(mgr, 0x164u)) {
+                store_f32(memory, mgr + 0x158u, 30.0f / static_cast<float>(orig_fps));
+                store_f32(memory, mgr + 0x15Cu, static_cast<float>(orig_fps) / 30.0f);
+            }
+        }
     }
 }
 

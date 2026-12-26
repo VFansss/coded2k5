@@ -54,6 +54,7 @@ struct Options {
     int frames = 600;
     int dump_every = 60;
     int seconds = 60;
+    int target_fps = 60;
     double budget_ms = 50;
     bool skip_intro = false;
     bool simulated_clock = false;
@@ -93,6 +94,7 @@ bool parse(int argc, char** argv, Options& o) {
         else if (flag == "--frames") o.frames = std::stoi(value);
         else if (flag == "--dump-every") o.dump_every = std::stoi(value);
         else if (flag == "--seconds") o.seconds = std::stoi(value);
+        else if (flag == "--fps") o.target_fps = std::stoi(value);
         else if (flag == "--budget") o.budget_ms = std::stod(value);
         else if (flag == "--skip-intro") o.skip_intro = value != "0";
         else if (flag == "--simulated-clock") o.simulated_clock = value != "0";
@@ -287,6 +289,7 @@ int run(const Options& o) {
         .jit_in_background = false,
         .skip_intro = o.skip_intro,
         .simulated_clock = o.simulated_clock,
+        .target_fps = o.target_fps,
     });
     auto& rt = session.runtime();
     auto& kernel = session.kernel();
@@ -343,9 +346,9 @@ int run(const Options& o) {
                       << " lists=" << ge.lists << " tris=" << ge.triangles << " sprites=" << ge.sprites
                       << " flips=" << kernel.display().flips << " sound=" << std::exchange(loudest, 0);
             if (tel.in_control || tel.enemies_alive > 0) {
-                std::cout << " [3D in_ctrl=" << tel.in_control << " hp=" << tel.health
-                          << " enemies=" << tel.enemies_alive << " gimmicks=" << tel.gimmicks
-                          << " end=" << tel.level_end << "]";
+                std::cout << " [3D in_ctrl=" << tel.in_control << " pos=(" << tel.x << "," << tel.z
+                          << ") hp=" << tel.health << " enemies=" << tel.enemies_alive
+                          << " gimmicks=" << tel.gimmicks << " end=" << tel.level_end << "]";
             }
             std::cout << std::endl;
             kernel.ge().reset_stats();

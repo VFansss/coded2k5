@@ -247,6 +247,7 @@
             <option value="4">4× (1920×1088)</option>
           </select>
           <button id="sound" type="button" class="btn">Mute</button>
+          <button id="fps-toggle" type="button" class="btn" title="Toggle true 60 FPS mode (F5)">60 FPS</button>
           <button id="touch-toggle" type="button" class="btn">Touch</button>
           <button id="options-btn" type="button" class="btn" title="Frame rate, Smooth Aim, JIT, Soundtrack">
             <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg><span>Extra options</span>
@@ -470,12 +471,12 @@
       <legend>Play</legend>
       <label class="opt-item">
         <span class="opt-item-text">
-          <strong>Frame rate</strong>
-          <small>60 FPS pacing and smooth 60 Hz menus/aim (preselected).</small>
+          <strong>60 FPS mode</strong>
+          <small>True 60 FPS in menus and 3D levels with automatic engine timescale (preselected; press F5 in-game to toggle).</small>
         </span>
         <select id="rate">
           <option value="60" selected>60 FPS</option>
-          <option value="30">30 FPS</option>
+          <option value="30">Original (20/30 FPS)</option>
         </select>
       </label>
       <label class="opt-item">

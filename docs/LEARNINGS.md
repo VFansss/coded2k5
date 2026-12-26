@@ -38,9 +38,10 @@ Hard-won lessons and architectural decisions for **coded2k5** (*Coded Arms*, PSP
 - **Symptom:** Cyber-grid and curved geometry in Coded Arms uses GE command `0x05` (4x4 bicubic Bezier patches).
 - **Fix:** Implement clean-room GE `0x05` Bezier tessellation in both the software renderer and GL/WebGL2/GLES3 backend.
 
-### 5. 60 FPS pacing vs in-level physics (**Important**)
-- **Finding:** Forcing `g_system + 0x10 = 1` globally (the PPSSPP 60 FPS cheat) makes menus 60 FPS cleanly but accelerates in-level movement 3x because movement steps per rendered frame.
-- **Solution:** Keep host frame presentation, Smooth Aim, and menus at 60 Hz (`interval = 1` outside gameplay) while restoring authentic in-level physics pacing (`interval = 3` when `player_in_control()` is active).
+### 5. True 60 FPS in-level via `ObjMgr` timescale (`+0x158` / `+0x15C`) (**Important**, **Reusable**)
+- **Finding:** Forcing only `g_system + 0x10 = 1` (the PPSSPP 60 FPS cheat) makes menus 60 FPS cleanly but accelerates 3D gameplay 3x because `ObjMgr` computes `ObjMgr + 0x158 = 30.0f / fps` (`1.5f` at 20 FPS) and `ObjMgr + 0x15C = fps / 30.0f` (`0.6667f` at 20 FPS) at level creation and uses them across movement, enemies, bullets, lights, camera shake, and timers.
+- **Solution:** `apply_frame_rate()` updates both `g_system` (`+0x10 = 1`, `+0x0C = 60`, `+0x08 = 60.0f`) and `g_objMgr` (`+0x158 = 0.5f`, `+0x15C = 2.0f`) live every frame, and cleanly restores `interval = 3 / 20 FPS / 1.5f` when toggled back to Original mode in-game.
+- **Verification:** Measured in Sector 01 headless at a full 60 flips/sec: walk speed is 43.9 units/sec at 60 FPS vs 43.2 units/sec at original 20 FPS (1.0x authentic speed).
 
 ### 6. `WaveData.bin` KSS Wave Link Data format
 - **Finding:** `WaveData.bin` uses header magic `KSS ` with a bank table at `+0x40`. Banks 1–5 (`cnt == 2`, 1.0–1.8 MB each) are stereo Sony VAG ADPCM BGM tracks, decoded cleanly by both `src/core/kss_player.cpp` and `web/kss_music.js`.
