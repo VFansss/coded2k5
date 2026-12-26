@@ -56,6 +56,7 @@ Addresses detect_edition(const psprecomp::GuestMemory& memory);
 bool player_in_control(const psprecomp::GuestMemory& memory, const Addresses& addr, std::uint32_t& player_out);
 bool apply_smooth_aim(psprecomp::GuestMemory& memory, const Addresses& addr, float dyaw, float dpitch, bool host_invert_y);
 void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int target_fps, float actual_fps = 60.0f);
+bool patch_disable_multiplayer(psprecomp::GuestMemory& memory, const Addresses& addr);
 
 // Debug & headless autoplay helpers (all byte-verified for EU ULES-00124 and US ULUS-10019).
 void set_dev_flags(psprecomp::GuestMemory& memory, const Addresses& addr,

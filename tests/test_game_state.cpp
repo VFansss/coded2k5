@@ -132,6 +132,30 @@ int main() {
         return 1;
     }
 
+    // Multiplayer entry block in Title Disp::ModeSelect (byte-verified EU patch)
+    mem.store32(0x0890A778u, 0x30620201u);  // andi  v0, v1, 0x0201 (Confirm)
+    mem.store32(0x0890A784u, 0x24041042u);  // addiu a0, r0, 0x1042
+    mem.store32(0x0890A788u, 0x0E23DF5Cu);  // jal   PlaySE
+    mem.store32(0x0890A78Cu, 0x00002821u);  // addu  a1, r0, r0
+    mem.store32(0x0890A790u, 0x3C0208A6u);  // lui   v0, 0x08A6
+    mem.store32(0x0890A794u, 0x24423FE4u);  // addiu v0, v0, 0x3FE4
+    mem.store32(0x0890A798u, 0xC4420000u);  // lwc1  f2, 0(v0)
+    mem.store32(0x0890A8E4u, 0x3C0209BFu);  // relocated lui v0, 0x09BF
+    mem.store32(0x0890A8E8u, 0x8C422B84u);  // relocated lw  v0, 0x2B84(v0)
+    mem.store32(0x0890A8ECu, 0x1440FFB0u);  // bne v0, r0, -0x50
+    if (!coded2k5::patch_disable_multiplayer(mem, addr) ||
+        mem.load32(0x0890A784u) != 0x3C0209BFu ||
+        mem.load32(0x0890A788u) != 0x8C422B84u ||
+        mem.load32(0x0890A78Cu) != 0x1440005Du ||
+        mem.load32(0x0890A790u) != 0x24041030u ||
+        mem.load32(0x0890A794u) != 0x24041042u ||
+        mem.load32(0x0890A798u) != 0x0E23DF5Cu ||
+        mem.load32(0x0890A7A8u) != 0x8C430008u ||
+        mem.load32(0x0890A7ACu) != 0xAE030008u) {
+        std::cerr << "patch_disable_multiplayer failed\n";
+        return 1;
+    }
+
     std::cout << "game_state tests passed\n";
     return 0;
 }

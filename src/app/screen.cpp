@@ -142,7 +142,7 @@ public:
     void present() override {
         update_size();
         worker_.post([this] { renderer_->next_frame(); });
-        if (waiting_.load() > 1) {
+        if (waiting_.load() > 0) {
             ++skipped_;
             return;
         }

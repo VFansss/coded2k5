@@ -95,7 +95,7 @@ bool run_vblank() {
     g.pending_aim_dx = 0.0f;
     g.pending_aim_dy = 0.0f;
     g.session->set_pad(pad);
-    const bool alive = g.session->frame(14.0);
+    const bool alive = g.session->frame(18.0);
     const double all = emscripten_get_now() - began;
     if (g.picture.empty())
         kernel.ge_worker().post([] { if (g.drawing) g.renderer->next_frame(); });

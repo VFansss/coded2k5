@@ -247,6 +247,59 @@ void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int
     }
 }
 
+bool patch_disable_multiplayer(psprecomp::GuestMemory& memory, const Addresses& addr) {
+    // Title Disp::ModeSelect (Single Player vs Multiplayer):
+    // Keep Multiplayer selectable in the menu, but when Confirm (Cross/Start, mask 0x0201)
+    // is pressed while Multiplayer is highlighted (mode != 0), play the native Cancel/Denied
+    // SE (0x1030) and stay on ModeSelect instead of entering Ad-Hoc Multiplayer.
+    std::uint32_t confirm_va = 0u;
+    std::uint32_t load_mode_va = 0u;
+    if (addr.edition == Edition::Europe) {
+        confirm_va = 0x0890A784u;
+        load_mode_va = 0x0890A8E4u;
+    } else if (addr.edition == Edition::Usa) {
+        confirm_va = 0x0890A5ECu;
+        load_mode_va = 0x0890A74Cu;
+    } else {
+        return false;
+    }
+    if (!memory.contains(confirm_va - 0x0Cu, 0x1A0u)) return false;
+    // Verify exact known MIPS instructions before patching:
+    //   confirm - 0x0C: andi  v0, v1, 0x0201        (0x30620201)
+    //   confirm + 0x00: addiu a0, r0, 0x1042        (0x24041042)
+    //   confirm + 0x08: addu  a1, r0, r0            (0x00002821)
+    //   confirm + 0x14: lwc1  f2, 0(v0)             (0xC4420000)
+    //   load_mode + 0x08: bne v0, r0, -0x50         (0x1440FFB0)
+    if (memory.load32(confirm_va - 0x0Cu) != 0x30620201u ||
+        memory.load32(confirm_va + 0x00u) != 0x24041042u ||
+        memory.load32(confirm_va + 0x08u) != 0x00002821u ||
+        memory.load32(confirm_va + 0x14u) != 0xC4420000u ||
+        memory.load32(load_mode_va + 0x08u) != 0x1440FFB0u) {
+        return false;
+    }
+    // Reuse already-relocated instructions so both EU and US work with zero hardcoded addresses.
+    const std::uint32_t lui_mode = memory.load32(load_mode_va + 0x00u);
+    const std::uint32_t lw_mode = memory.load32(load_mode_va + 0x04u);
+    const std::uint32_t jal_play_se = memory.load32(confirm_va + 0x04u);
+    const std::uint32_t lui_decide = memory.load32(confirm_va + 0x0Cu);
+    const std::uint32_t addiu_decide = memory.load32(confirm_va + 0x10u);
+
+    // Branch target when mode != 0 is load_mode_va + 0x20 (jal PlaySE; addu a1,r0,r0; b ModeSelectLoop).
+    // From confirm_va + 0x08: ((load_mode_va + 0x20) - (confirm_va + 0x0C)) >> 2 == +93 (0x005D).
+    memory.store32(confirm_va + 0x00u, lui_mode);      // lui   v0, hi(g_title_mode)
+    memory.store32(confirm_va + 0x04u, lw_mode);       // lw    v0, lo(g_title_mode)(v0)
+    memory.store32(confirm_va + 0x08u, 0x1440005Du);   // bne   v0, r0, load_mode_va + 0x20
+    memory.store32(confirm_va + 0x0Cu, 0x24041030u);   // addiu a0, r0, 0x1030 (Cancel/Denied SE)
+    memory.store32(confirm_va + 0x10u, 0x24041042u);   // addiu a0, r0, 0x1042 (Single Player Confirm SE)
+    memory.store32(confirm_va + 0x14u, jal_play_se);   // jal   PlaySE
+    memory.store32(confirm_va + 0x18u, 0x00002821u);   // addu  a1, r0, r0
+    memory.store32(confirm_va + 0x1Cu, lui_decide);    // lui   v0, hi(TitleDecide)
+    memory.store32(confirm_va + 0x20u, addiu_decide);  // addiu v0, v0, lo(TitleDecide)
+    memory.store32(confirm_va + 0x24u, 0x8C430008u);   // lw    v1, 8(v0)  (TitleDecide.fn; 0(s0)=0, 4(s0)=-1 already set)
+    memory.store32(confirm_va + 0x28u, 0xAE030008u);   // sw    v1, 8(s0)
+    return true;
+}
+
 void set_dev_flags(psprecomp::GuestMemory& memory, const Addresses& addr,
                    bool sector_select, bool level_select, bool all_weapons) {
     if (addr.g_dev_flags == 0u || !memory.contains(addr.g_dev_flags, 4u)) return;

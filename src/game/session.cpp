@@ -63,6 +63,7 @@ Session::Session(const Config& config)
         contagion_addresses_ = contagion::detect_edition(rt.memory());
     } else {
         addresses_ = detect_edition(rt.memory());
+        patch_disable_multiplayer(rt.memory(), addresses_);
     }
 
     std::uint32_t start = ~0u;
@@ -135,9 +136,42 @@ void Session::set_pad(const Pad& pad) {
 
 bool Session::frame(double budget_ms) {
     if (title_ == GameTitle::CodedArms) {
-        apply_frame_rate(runtime_->memory(), addresses_, target_fps_, 60.0f);
+        const bool gp = in_gameplay();
+        if (gp && !was_in_gameplay_) {
+            measured_fps_ = 60.0f;
+            fps_warmup_frames_ = 12;
+            flip_sample_us_ = 0;
+        }
+        was_in_gameplay_ = gp;
+        apply_frame_rate(runtime_->memory(), addresses_, target_fps_, measured_fps_);
     }
     const bool alive = kernel_->frame(budget_ms);
+    if (title_ == GameTitle::CodedArms && target_fps_ > 30) {
+        const std::uint64_t flips = kernel_->display().flips;
+        if (fps_warmup_frames_ > 0) {
+            --fps_warmup_frames_;
+            if (fps_warmup_frames_ == 0) {
+                last_flips_ = flips;
+                flip_sample_us_ = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
+            }
+        } else {
+            const std::uint64_t now_us = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count());
+            if (now_us >= flip_sample_us_ + 250'000u) {
+                const float dt_sec = static_cast<float>(now_us - flip_sample_us_) * 1e-6f;
+                const float instant = static_cast<float>(flips - last_flips_) / dt_sec;
+                if (instant >= 15.0f && instant <= 65.0f) {
+                    const float clamped = std::clamp(instant, 20.0f, 60.0f);
+                    measured_fps_ = measured_fps_ * 0.4f + clamped * 0.6f;
+                }
+                flip_sample_us_ = now_us;
+                last_flips_ = flips;
+            }
+        }
+    }
     constexpr int kMoviePause = 30;
     const bool got_pic = (title_ == GameTitle::Contagion) ? contagion::take_movie_picture() : take_movie_picture();
     movie_left_ = got_pic ? kMoviePause : std::max(0, movie_left_ - 1);

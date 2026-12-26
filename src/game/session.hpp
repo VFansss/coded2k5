@@ -44,7 +44,14 @@ public:
 
     void set_pad(const Pad& pad);
     void set_jit(bool on);
-    void set_target_fps(int fps) { target_fps_ = fps; }
+    void set_target_fps(int fps) {
+        if (target_fps_ != fps) {
+            target_fps_ = fps;
+            measured_fps_ = (fps > 30) ? 60.0f : 30.0f;
+            fps_warmup_frames_ = 15;
+            flip_sample_us_ = 0;
+        }
+    }
     void set_smooth_aim(bool on) { smooth_aim_ = on; }
     bool frame(double budget_ms);
     bool in_movie() const { return movie_left_ > 0; }
@@ -70,6 +77,11 @@ private:
     bool smooth_aim_ = true;
     int target_fps_ = 60;
     int movie_left_ = 0;
+    bool was_in_gameplay_ = false;
+    int fps_warmup_frames_ = 15;
+    std::uint64_t last_flips_ = 0;
+    std::uint64_t flip_sample_us_ = 0;
+    float measured_fps_ = 60.0f;
 };
 
 }  // namespace coded2k5

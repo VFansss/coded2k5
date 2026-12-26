@@ -135,3 +135,30 @@
 .touch-faces .f-cross { left: 44px; bottom: 0; }
 .touch-faces .f-sq { left: 0; top: 44px; }
 .touch-faces .f-cir { right: 0; top: 44px; }
+
+/* Portrait orientation: keep controls cleanly spaced without overlap */
+@media (orientation: portrait) {
+  .touch-stick { width: 92px; height: 92px; left: 5%; bottom: 10%; }
+  .touch-stick i { width: 38px; height: 38px; margin: -19px 0 0 -19px; }
+  .touch-btn { min-width: 40px; min-height: 40px; font-size: 11px; }
+  .touch-btn.btn-fire { width: 62px; height: 62px; right: 5%; bottom: 10%; }
+  .touch-btn.btn-jump { width: 44px; height: 44px; right: 4%; bottom: 26%; }
+  .touch-btn.btn-wnext { width: 40px; height: 40px; left: auto; right: 19%; bottom: 28%; border-radius: 50%; }
+  .touch-btn.btn-zoom { width: 44px; height: 44px; right: 32%; bottom: 22%; }
+  .touch-btn.btn-reload { width: 44px; height: 44px; right: 33%; bottom: 8%; }
+  .touch-btn.btn-wprev { width: 40px; height: 40px; left: 32%; bottom: 25%; border-radius: 50%; }
+  .touch-btn.btn-map { left: 28%; top: auto; bottom: 2%; min-width: 52px; min-height: 28px; }
+  .touch-btn.btn-pause { right: 28%; top: auto; bottom: 2%; min-width: 52px; min-height: 28px; }
+  .touch-dpad { width: 114px; height: 114px; left: 5%; bottom: 10%; }
+  .touch-dpad .touch-btn { width: 38px; height: 38px; }
+  .touch-dpad .d-up { left: 38px; top: 0; }
+  .touch-dpad .d-down { left: 38px; bottom: 0; }
+  .touch-dpad .d-left { left: 0; top: 38px; }
+  .touch-dpad .d-right { right: 0; top: 38px; }
+  .touch-faces { width: 114px; height: 114px; right: 5%; bottom: 10%; }
+  .touch-faces .touch-btn { width: 38px; height: 38px; }
+  .touch-faces .f-tri { left: 38px; top: 0; }
+  .touch-faces .f-cross { left: 38px; bottom: 0; }
+  .touch-faces .f-sq { left: 0; top: 38px; }
+  .touch-faces .f-cir { right: 0; top: 38px; }
+}

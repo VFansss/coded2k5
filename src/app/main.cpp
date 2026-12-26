@@ -39,6 +39,8 @@ struct Options {
     fs::path data;
     fs::path iso;
     std::string game;  // "", "ca1", "contagion"
+    int capture_frame = 0;
+    fs::path capture_path;
     coded2k5::Screen::Options screen;
     int frames = 0;
     int target_fps = 60;
@@ -61,6 +63,13 @@ bool parse_args(int argc, char** argv, Options& o) {
         if (flag == "--disc") o.disc = from_utf8(val);
         else if (flag == "--data") o.data = from_utf8(val);
         else if (flag == "--game") o.game = val;
+        else if (flag == "--capture") {
+            const std::string s(val);
+            const auto sep = s.find(':');
+            if (sep == std::string::npos) return false;
+            o.capture_frame = std::stoi(s.substr(0, sep));
+            o.capture_path = from_utf8(s.substr(sep + 1).c_str());
+        }
         else if (flag == "--frames") o.frames = std::atoi(val);
         else if (flag == "--fps") o.target_fps = std::atoi(val);
         else if (flag == "--scale") o.screen.scale = std::atoi(val);
@@ -605,9 +614,12 @@ int main(int argc, char** argv) {
                 if (dbg_ammo) coded2k5::apply_debug_inf_ammo(session.runtime().memory(), session.addresses());
             }
             session.set_pad(pad);
-            if (!session.frame(14.0)) break;
+            if (!session.frame(22.0)) break;
             screen->present();
             ++frame;
+            if (opt.capture_frame > 0 && frame == opt.capture_frame && !opt.capture_path.empty()) {
+                screen->capture(opt.capture_path);
+            }
 
             const auto now = Clock::now();
             if (now - fps_window >= std::chrono::seconds(1)) {
