@@ -596,6 +596,16 @@ def cmd_info(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check_server(_args: argparse.Namespace) -> int:
+    run([tool("bun"), "test"], cwd=ROOT / "server")
+    return 0
+
+
+def cmd_run_server(_args: argparse.Namespace) -> int:
+    run([tool("bun"), "src/bun/main.ts"], cwd=ROOT / "server")
+    return 0
+
+
 def cmd_icons(_args: argparse.Namespace) -> int:
     import icons
     return icons.main([])
@@ -675,6 +685,7 @@ COMMANDS: dict[str, list[Command]] = {
         Command("headless-web", "Headless boot in WebAssembly (Node)",
                 functools.partial(cmd_run_headless, web=True), program_args),
         Command("web", "Web", cmd_run_web, web_options),
+        Command("server", "Async multiplayer server (Bun)", cmd_run_server),
     ],
     "install": [
         Command("tools", "Find missing tools", cmd_install_tools),
@@ -684,6 +695,7 @@ COMMANDS: dict[str, list[Command]] = {
         Command("python", "Python tests", cmd_python_tests),
         Command("cpp", "C++ tests", cmd_cpp_tests, jobs_option),
         Command("web", "WebAssembly translator (Node)", cmd_check_web, jobs_option),
+        Command("server", "Async multiplayer server tests (Bun)", cmd_check_server),
     ],
     "project": [
         Command("info", "Info", cmd_info),

@@ -10,6 +10,7 @@ All builds go through `build.py` (Python 3 standard library only, no WSL2, no Ba
 - C++20 compiler (MinGW-w64 GCC or MSVC on Windows, GCC/Clang on Linux, Xcode Clang on macOS)
 - Web target: Emscripten (`emsdk`) and Node.js
 - Android target: Android SDK (API 35+, NDK 28+) and JDK 21
+- Async multiplayer server: Bun 1.4+ (and Wrangler for Cloudflare Workers deploy)
 
 Run `py build.py install tools` to check for missing tools, and `py build.py project info` to print detected versions.
 
@@ -27,12 +28,14 @@ Run `py build.py install tools` to check for missing tools, and `py build.py pro
 - `build.py run headless` — boot your own Coded Arms ISO in `.references/` without a window
 - `build.py run headless-web` — run the headless runner in Node.js (WebAssembly)
 - `build.py run web` — serve `dist/web/` locally with COOP/COEP headers
+- `build.py run server` — run the local monthly async multiplayer server and `/monitor` dashboard (Bun)
 
 ### Check
 - `build.py check legal [paths...]` — verify no copyrighted game data or generated code is present
 - `build.py check python` — run Python unit tests
 - `build.py check cpp` — build and run C++ tests via CTest
 - `build.py check web` — build and run the WebAssembly Region JIT tests in Node.js
+- `build.py check server` — run the async multiplayer server & monitor test suite (Bun)
 
 ### Project & Chains
 - `build.py project info` — show detected toolchain and presets

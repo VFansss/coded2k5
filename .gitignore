@@ -30,6 +30,9 @@ config/build-for.local.json
 .env
 .dev.vars
 .wrangler/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 
 # Tools and OS
 __pycache__/

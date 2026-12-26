@@ -22,10 +22,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+      - uses: oven-sh/setup-bun@v2
       - name: Legal check (no game data in the repository)
         run: python build.py check legal
       - name: Python tests
         run: python build.py check python
+      - name: Async server tests (Bun)
+        run: python build.py check server
 
   build-windows:
     name: Build - Windows x64

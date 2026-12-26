@@ -1,0 +1,17 @@
+{
+  "name": "coded2k5-async-server",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Monthly asynchronous multiplayer server and /monitor dashboard for coded2k5 (Bun + Cloudflare Workers).",
+  "engines": {
+    "bun": ">=1.4.5"
+  },
+  "scripts": {
+    "test": "bun test",
+    "start": "bun src/bun/main.ts",
+    "dev:bun": "bun --watch src/bun/main.ts",
+    "dev:cloudflare": "wrangler dev",
+    "deploy": "wrangler deploy"
+  }
+}

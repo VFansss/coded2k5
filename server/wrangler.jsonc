@@ -1,0 +1,29 @@
+// Cloudflare Worker for coded2k5 Monthly Async Multiplayer and /monitor.
+// Free plan: SQLite-backed Durable Object + edge Rate Limiting.
+// Set MONITOR_TOKEN via `wrangler secret put MONITOR_TOKEN` to enable /monitor.
+{
+  "name": "coded2k5-async",
+  "main": "src/cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "keep_vars": true,
+  "observability": {
+    "redact_query_string": true,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ASYNC_HUB", "class_name": "AsyncHubObject" }
+    ]
+  },
+  "ratelimits": [
+    {
+      "name": "LIMITER",
+      "namespace_id": "2005",
+      "simple": { "limit": 60, "period": 60 }
+    }
+  ],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AsyncHubObject"] }
+  ]
+}

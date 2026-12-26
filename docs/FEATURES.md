@@ -30,10 +30,10 @@
 - **How:** Clean-room Sony VAG ADPCM decoder for KSS Wave Link Data (`src/core/kss_player.{hpp,cpp}`, `web/kss_music.js`, `tests/test_core.cpp`) streaming the 5 stereo BGM banks directly from the user's ISO in browser storage.
 - **Status:** Implemented and tested (`tests/test_core.cpp`, `web/kss_music.js`).
 
-## Asynchronous Multiplayer Design
-- **Criteria:** Technically feasible, low-bandwidth, fun async multiplayer proposal for a future server phase.
-- **How:** Documented in `docs/ASYNC_MULTIPLAYER.md` (Daily Seed Runs, Ghost & Death-Echo Beacons, Weapon Loadout Sharing, Sector Leaderboards over a lightweight Cloudflare Worker + D1/KV backend).
-- **Status:** Documented.
+## Monthly Asynchronous Multiplayer & Admin Monitor
+- **Criteria:** Monthly shared procedural seed cycles (`YYYY-MM`), non-invasive Death & Milestone Echoes (weapon discovery, upgrade discovery, weapon level-up), strict self-exclusion, ≤ 6 echoes per floor with minimal HTTP/JSON payloads, in-game `ASYNC ONLINE` Main Menu screen (locked once a save is loaded), always-visible `● ONLINE` badge beside `60 FPS` when enabled, sidecar `CODED_ASYNC.JSON` synced with Memory Card, and a `server/` Bun + Cloudflare Worker backend with `/monitor` admin dashboard.
+- **How:** Specification in `docs/ASYNC_MULTIPLAYER.md`; pure TypeScript backend + `/monitor` dashboard in `server/` (Bun SQLite + Cloudflare Durable Object SQLite); C++20 deterministic protocol & sidecar in `src/core/async_protocol.{hpp,cpp}`; guest RNG hook (`Rlv_SetRandSeed`) & in-game cyber overlay in `src/game/async_runtime.{hpp,cpp}`; HUD indicator and minimal HTTP bridges across Android, Web, and Desktop.
+- **Status:** In progress on `feature/async-multiplayer`.
 
 ## Debug Mode (Isolated Saves) & Headless Autoplay
 - **Criteria:** Separate debug save directory so test/debug saves never mix with real player saves; headless autoplay mode capable of entering 3D levels, defeating enemies, clearing levels, and verifying progression.
