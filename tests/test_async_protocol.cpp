@@ -79,6 +79,15 @@ void test_sidecar_roundtrip() {
     expect(loaded.echoes_seen == 11, "echoes_seen preserved");
     expect(loaded.echoes_avenged == 3, "echoes_avenged preserved");
     expect(loaded.echoes_shared == 6, "echoes_shared preserved");
+    // Full-width UTF-8 normalization (Coded Arms writes PARAM.SFO SAVEDATA_TITLE via Text_ToFullWidthUtf8)
+    expect(coded2k5::sanitize_agent_name("\xEF\xBC\xA1\xEF\xBC\xAC\xEF\xBC\xA5\xEF\xBC\xB8\xE3\x80\x80\xEF\xBC\x90\xEF\xBC\x97") == "ALEX 07",
+           "full-width uppercase + ideographic space + digits normalize to ASCII");
+    expect(coded2k5::sanitize_agent_name("\xEF\xBD\x96\xEF\xBC\xA6\xEF\xBD\x81\xEF\xBD\x8E") == "vFan",
+           "mixed full-width uppercase/lowercase normalize to ASCII");
+    expect(coded2k5::sanitize_agent_name("  <VFansss!>  ") == "VFansss",
+           "unsafe punctuation stripped and whitespace trimmed");
+    expect(coded2k5::sanitize_agent_name("   ") == "AGENT",
+           "empty or whitespace falls back to AGENT");
 }
 
 void test_save_load_lock_and_toggle() {

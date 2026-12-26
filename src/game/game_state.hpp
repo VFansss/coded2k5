@@ -35,6 +35,7 @@ struct Addresses {
     std::uint32_t g_obj_mgr = 0;
     std::uint32_t g_ammo_reserve = 0;
     std::uint32_t g_ammo_param_table = 0;
+    std::uint32_t g_game_options = 0;
     std::uint32_t g_game_data = 0;
     std::uint32_t g_game_flow = 0;
     std::uint32_t g_title_mode_select = 0;

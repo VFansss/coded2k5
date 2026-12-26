@@ -290,12 +290,40 @@ std::string generate_agent_id(std::uint64_t entropy_a, std::uint64_t entropy_b) 
 
 std::string sanitize_agent_name(std::string_view raw) {
     std::string out;
-    for (const char c : raw) {
-        const unsigned char u = static_cast<unsigned char>(c);
-        if (std::isalnum(u) || c == ' ' || c == '_' || c == '.' || c == '-') {
-            out.push_back(c);
+    for (std::size_t i = 0; i < raw.size() && out.size() < 16u;) {
+        const auto b0 = static_cast<unsigned char>(raw[i]);
+        char ch = 0;
+        if (b0 < 0x80u) {
+            ch = static_cast<char>(b0);
+            ++i;
+        } else if (i + 2u < raw.size()) {
+            const auto b1 = static_cast<unsigned char>(raw[i + 1u]);
+            const auto b2 = static_cast<unsigned char>(raw[i + 2u]);
+            // Coded Arms writes PARAM.SFO SAVEDATA_TITLE via Text_ToFullWidthUtf8:
+            //   U+3000 (E3 80 80)        -> ASCII ' '
+            //   U+FF01..U+FF3F (EF BC 81..BF) -> ASCII 0x21..0x5F
+            //   U+FF40..U+FF5E (EF BD 80..9E) -> ASCII 0x60..0x7E
+            if (b0 == 0xE3u && b1 == 0x80u && b2 == 0x80u) {
+                ch = ' ';
+                i += 3u;
+            } else if (b0 == 0xEFu && b1 == 0xBCu && b2 >= 0x81u && b2 <= 0xBFu) {
+                ch = static_cast<char>(0x21u + (b2 - 0x81u));
+                i += 3u;
+            } else if (b0 == 0xEFu && b1 == 0xBDu && b2 >= 0x80u && b2 <= 0x9Eu) {
+                ch = static_cast<char>(0x60u + (b2 - 0x80u));
+                i += 3u;
+            } else {
+                ++i;
+                continue;
+            }
+        } else {
+            ++i;
+            continue;
         }
-        if (out.size() >= 16u) break;
+        const unsigned char u = static_cast<unsigned char>(ch);
+        if (std::isalnum(u) || ch == ' ' || ch == '_' || ch == '.' || ch == '-') {
+            out.push_back(ch);
+        }
     }
     while (!out.empty() && out.front() == ' ') out.erase(out.begin());
     while (!out.empty() && out.back() == ' ') out.pop_back();

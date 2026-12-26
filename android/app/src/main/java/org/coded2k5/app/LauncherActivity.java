@@ -17,7 +17,6 @@ import android.provider.DocumentsContract;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -186,7 +185,6 @@ public final class LauncherActivity extends Activity {
                     p.edit().putBoolean("debug_mode", v).apply();
                     refreshSaves();
                 });
-        addNicknamePicker(optCard, p);
         Look.add(root, optCard, 14);
 
         // Controls Card (matching bomb2k5 layout)
@@ -438,36 +436,6 @@ public final class LauncherActivity extends Activity {
                     .show();
         });
         row.addView(scaleBtn, new LinearLayout.LayoutParams(-2, -2));
-        Look.add(parent, row, 10);
-    }
-
-    private void addNicknamePicker(LinearLayout parent, SharedPreferences p) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(Look.text(this, "Async Online Nickname", 14, Look.TEXT_2, false), new LinearLayout.LayoutParams(0, -2, 1));
-        String cur = p.getString("agent_nick", "").trim();
-        Button nickBtn = makeButton(cur.isEmpty() ? "Auto  ▾" : (cur + "  ▾"), Look.PANEL_ALT, Look.ACCENT, 12, 34);
-        int hp = Look.dp(this, 10);
-        nickBtn.setPadding(hp, 0, hp, 0);
-        nickBtn.setOnClickListener(v -> {
-            EditText input = new EditText(this);
-            input.setSingleLine(true);
-            input.setHint("e.g. VFansss (max 16 chars)");
-            input.setText(p.getString("agent_nick", ""));
-            new AlertDialog.Builder(this)
-                    .setTitle("Async Online Nickname")
-                    .setMessage("Shown to other players when they discover your echo (letters, digits, space, _ . -).")
-                    .setView(input)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton("Save", (dlg, which) -> {
-                        String clean = input.getText().toString().replaceAll("[^A-Za-z0-9 _.-]", "").trim();
-                        if (clean.length() > 16) clean = clean.substring(0, 16);
-                        p.edit().putString("agent_nick", clean).apply();
-                        nickBtn.setText(clean.isEmpty() ? "Auto  ▾" : (clean + "  ▾"));
-                    })
-                    .show();
-        });
-        row.addView(nickBtn, new LinearLayout.LayoutParams(-2, -2));
         Look.add(parent, row, 10);
     }
 

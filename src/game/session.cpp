@@ -144,7 +144,7 @@ Session::Session(const Config& config)
 #endif
     if (title_ == GameTitle::Contagion) contagion::install(rt);
     else install_coded_arms(rt, config.system_language);
-    async_ = std::make_unique<AsyncRuntime>(title_, config.memstick, addresses_, config.agent_nick);
+    async_ = std::make_unique<AsyncRuntime>(title_, config.memstick, addresses_);
     async_->install_hooks(rt);
     if (regionjit::available())
         regionjit::start(rt, {.code_start = start, .code_end = end, .background = config.jit_in_background});

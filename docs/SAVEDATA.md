@@ -94,7 +94,7 @@ ms0:/PSP/SAVEDATA/CODED_ASYNC.JSON
 Fields:
 - `version`: schema version (`1`).
 - `agentId`: anonymous 16-character Crockford Base32 identifier generated locally (used for server & client self-exclusion so you never see your own echoes).
-- `agentName`: sanitized display handle (up to 16 ASCII characters, default `"AGENT"`).
+- `agentName`: sanitized display handle (up to 16 ASCII characters), automatically synced from the player's active *Coded Arms* in-game profile (`g_gameOptions + 0x1C2` / `PARAM.SFO`), falling back to `"AGENT-XXXX"` before a profile name is created.
 - `onlineEnabled`: whether Monthly Async Multiplayer is enabled (`true` / `false`, toggleable only in the Main Menu's **ASYNC ONLINE** screen before loading a save).
 - `monthId`: active UTC monthly cycle (`YYYY-MM`, automatically resets rotation slots on rollover).
 - `campaignSlot` (`0..9`) / `infinitySlot` (`0..4`): player's current monthly seed rotation slot (increments on death).

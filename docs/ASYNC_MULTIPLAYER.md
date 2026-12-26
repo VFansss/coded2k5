@@ -60,7 +60,7 @@ floor_seed = mix32(fnv1a32("coded2k5:floor:v1:" + month_id + ":" + game + ":" + 
 - **Proximity intel + light supply bonus:** Approaching within `45.0` world units of another player's unseen echo displays a discreet cyber-green Tactical Intel bar showing that player's nickname and event for ~4.5 seconds, marks the echo as `seen` (once per echo), and grants a modest, balanced supply pickup:
   - **`+10 HP`** (capped at player's current max HP) if the player is wounded, **or**
   - **`+1 ammo pack`** for the player's equipped weapon (from `g_ammo_param_table`, capped at max ammo) if already at full health.
-- **Player Nickname (`agentName`):** Configurable in Android & Web options (or auto-picked from the player's customized save profile / `AGENT-XXXX`), strictly sanitized to 1..16 safe ASCII chars (`[A-Za-z0-9 _.-]`) on both client and server.
+- **Player Nickname (`agentName`):** Automatically read from the player's active *Coded Arms* in-game profile (`g_gameOptions + 0x1C2` in Guest RAM, EU `0x09BEDAD0` / US `0x09BE3250`, plus `PARAM.SFO` `SAVEDATA_TITLE` fallback with Full-Width UTF-8 normalization — no extra online nickname setting required), falling back to `AGENT-XXXX` until a profile name is entered. Strictly sanitized to 1..16 safe ASCII chars (`[A-Za-z0-9 _.-]`) on both client and server.
 - **Echo Avenged:** Clearing a floor without dying while ≥ 1 other agent's `death` echo was present on that floor increments `echoes_avenged` locally and sends one tiny `POST /api/avenge` notification.
 
 ### Bandwidth & anti-spam controls

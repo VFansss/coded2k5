@@ -1,3 +1,4 @@
+#include "async_runtime.hpp"
 #include "coded_arms.hpp"
 #include "game_state.hpp"
 
@@ -5,6 +6,7 @@
 
 #include <bit>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 
 int main() {
@@ -167,6 +169,51 @@ int main() {
         coded2k5::psp_language_from_code("") != 1u) {
         std::cerr << "psp_language_from_code failed\n";
         return 1;
+    }
+
+    // AsyncRuntime auto-syncs player echo nickname directly from g_gameOptions + 0x1C2 in Guest RAM.
+    {
+        const auto tmp_ms = std::filesystem::temp_directory_path() / "coded2k5_profile_nick_test";
+        std::error_code ec;
+        std::filesystem::remove_all(tmp_ms, ec);
+
+        coded2k5::AsyncRuntime async(coded2k5::GameTitle::CodedArms, tmp_ms, addr);
+        const std::string initial_nick = async.state().sidecar().agent_name;
+        if (initial_nick.rfind("AGENT-", 0) != 0) {
+            std::cerr << "expected default AGENT-XXXX before profile entry, got: " << initial_nick << '\n';
+            return 1;
+        }
+
+        // Write placeholder "NewData" -> must be ignored.
+        const std::uint32_t name_va = addr.g_game_options + 0x1C2u;
+        const char placeholder[] = "NewData";
+        for (std::size_t i = 0; i < sizeof(placeholder); ++i) {
+            mem.store8(name_va + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>(placeholder[i]));
+        }
+        for (int f = 0; f < 35; ++f) async.tick(mem, false, false);
+        if (async.state().sidecar().agent_name != initial_nick) {
+            std::cerr << "NewData placeholder should not overwrite agent_name\n";
+            return 1;
+        }
+
+        // Write real in-game profile name -> must be adopted automatically and persisted to CODED_ASYNC.JSON.
+        const char profile[] = "VFansss";
+        for (std::size_t i = 0; i < sizeof(profile); ++i) {
+            mem.store8(name_va + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>(profile[i]));
+        }
+        for (int f = 0; f < 35; ++f) async.tick(mem, false, false);
+        if (async.state().sidecar().agent_name != "VFansss") {
+            std::cerr << "expected RAM profile name VFansss, got: " << async.state().sidecar().agent_name << '\n';
+            return 1;
+        }
+
+        // Verify persisted sidecar reloads the adopted profile name on next boot.
+        coded2k5::AsyncRuntime async_reload(coded2k5::GameTitle::CodedArms, tmp_ms, addr);
+        if (async_reload.state().sidecar().agent_name != "VFansss") {
+            std::cerr << "persisted profile name did not survive reload\n";
+            return 1;
+        }
+        std::filesystem::remove_all(tmp_ms, ec);
     }
 
     std::cout << "game_state tests passed\n";

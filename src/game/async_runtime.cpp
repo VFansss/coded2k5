@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -22,8 +23,21 @@ constexpr std::uint32_t kCreaturePosOffset = 0x1E0u;
 constexpr std::uint32_t kPlayerMaxHealthOffset = 0x8DAu;
 constexpr std::uint32_t kPlayerDeadOffset = 0x95Du;
 constexpr std::uint32_t kGameSceneLevelEndOffset = 0xE8u;
+constexpr std::uint32_t kGameOptionsPlayerNameOffset = 0x1C2u;
 constexpr std::uint32_t kAmmoGuns = 23u;
 constexpr std::uint32_t kAmmoParamStride = 0x14u;
+
+bool is_usable_profile_name(const std::string& clean) {
+    if (clean.empty() || clean == "AGENT" || clean.rfind("AGENT-", 0) == 0 || clean.rfind("Slot ", 0) == 0) {
+        return false;
+    }
+    std::string lower;
+    lower.reserve(clean.size());
+    for (const char c : clean) {
+        lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    return lower != "newdata";
+}
 
 bool valid_ptr(std::uint32_t ptr) {
     return ptr >= kRamStart && ptr < kRamEnd && (ptr & 3u) == 0u;
@@ -63,13 +77,12 @@ void hook_rlv_set_rand_seed(psprecomp::Runtime& rt, psprecomp::AllegrexContext& 
 
 }  // namespace
 
-AsyncRuntime::AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr,
-                           std::string preferred_nick)
+AsyncRuntime::AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr)
     : title_(title),
       sidecar_path_(memstick / "PSP" / "SAVEDATA" / "CODED_ASYNC.JSON"),
       addr_(addr) {
     g_active_async = this;
-    load_sidecar(memstick, preferred_nick);
+    load_sidecar(memstick);
     if (state_.online_enabled()) {
         request_cycle_if_due(true);
     }
@@ -79,7 +92,7 @@ AsyncRuntime::~AsyncRuntime() {
     if (g_active_async == this) g_active_async = nullptr;
 }
 
-void AsyncRuntime::load_sidecar(const std::filesystem::path& memstick, const std::string& preferred_nick) {
+void AsyncRuntime::load_sidecar(const std::filesystem::path& memstick) {
     AsyncSidecar sc;
     bool loaded = false;
     if (std::filesystem::is_regular_file(sidecar_path_)) {
@@ -94,16 +107,12 @@ void AsyncRuntime::load_sidecar(const std::filesystem::path& memstick, const std
             std::chrono::steady_clock::now().time_since_epoch().count());
         sc.agent_id = generate_agent_id(static_cast<std::uint64_t>(now), steady ^ reinterpret_cast<std::uintptr_t>(this));
     }
-    const std::string clean_pref = preferred_nick.empty() ? std::string{} : sanitize_agent_name(preferred_nick);
-    if (!clean_pref.empty() && clean_pref != "AGENT") {
-        sc.agent_name = clean_pref;
-    } else if (sc.agent_name.empty() || sc.agent_name == "AGENT" || sc.agent_name.rfind("AGENT-", 0) == 0) {
-        // Fall back to the player's own Coded Arms save profile name when customized.
+    if (!is_usable_profile_name(sanitize_agent_name(sc.agent_name))) {
+        // Seed initial echo name from the player's own Coded Arms save profile (PARAM.SFO) if present.
         const auto saves = read_save_summary(memstick);
         for (const auto& slot : saves.slots) {
             const std::string candidate = sanitize_agent_name(slot.player_name);
-            if (!candidate.empty() && candidate != "AGENT" && candidate != "NewData" &&
-                candidate.rfind("Slot ", 0) != 0) {
+            if (is_usable_profile_name(candidate)) {
                 sc.agent_name = candidate;
                 break;
             }
@@ -112,6 +121,21 @@ void AsyncRuntime::load_sidecar(const std::filesystem::path& memstick, const std
     state_.init(std::move(sc), now);
     last_month_tick_sec_ = now;
     save_sidecar();
+}
+
+void AsyncRuntime::sync_profile_name(const psprecomp::GuestMemory& memory) {
+    if (addr_.g_game_options == 0u) return;
+    const std::uint32_t name_va = addr_.g_game_options + kGameOptionsPlayerNameOffset;
+    if (!memory.contains(name_va, 32u)) return;
+    const std::string raw = memory.read_c_string(name_va, 31u);
+    if (raw.empty()) return;
+    const std::string clean = sanitize_agent_name(raw);
+    if (!is_usable_profile_name(clean)) return;
+    if (clean != state_.sidecar().agent_name) {
+        state_.mutable_sidecar().agent_name = clean;
+        save_sidecar();
+        ++overlay_revision_;
+    }
 }
 
 void AsyncRuntime::save_sidecar() {
@@ -358,6 +382,12 @@ void AsyncRuntime::tick(psprecomp::GuestMemory& memory, bool in_gameplay, bool i
         return;
     }
 
+    // Continuously adopt the active Coded Arms profile name (typed in NameEntry or loaded from a save).
+    if (++profile_poll_counter_ >= 30) {
+        profile_poll_counter_ = 0;
+        sync_profile_name(memory);
+    }
+
     const bool in_title = (title_frames_ > 0);
     const bool has_flow = (addr_.g_game_flow != 0u && memory.contains(addr_.g_game_flow, 4u) &&
                            valid_ptr(memory.load32(addr_.g_game_flow)));
@@ -397,6 +427,7 @@ void AsyncRuntime::tick(psprecomp::GuestMemory& memory, bool in_gameplay, bool i
 
     // 1. Floor enter detection (fetch <= 6 echoes ONCE per floor load).
     if (sector != last_sector_ || level != last_level_ || !state_.has_active_floor()) {
+        sync_profile_name(memory);
         last_sector_ = sector;
         last_level_ = level;
         was_dead_ = false;
@@ -431,6 +462,7 @@ void AsyncRuntime::tick(psprecomp::GuestMemory& memory, bool in_gameplay, bool i
     if (is_dead && !was_dead_) {
         was_dead_ = true;
         if (state_.online_enabled() && state_.has_active_floor()) {
+            sync_profile_name(memory);
             int wid = 0, wlv = 1;
             read_equipped_weapon(memory, wid, wlv);
             const std::string body = build_echo_post_body(
@@ -536,6 +568,7 @@ void AsyncRuntime::poll_milestones(const psprecomp::GuestMemory& memory, float p
     if (!found_kind) return;
     sample_rng_ = mix32(sample_rng_ ^ static_cast<std::uint32_t>(found_weapon * 31 + found_level * 7));
     if (state_.should_emit_milestone(*found_kind, sample_rng_)) {
+        sync_profile_name(memory);
         const std::string body = build_echo_post_body(
             state_.active_floor(), *found_kind,
             state_.sidecar().agent_id, state_.sidecar().agent_name,

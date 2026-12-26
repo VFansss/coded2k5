@@ -29,8 +29,7 @@ struct AsyncHttpRequest {
 
 class AsyncRuntime {
 public:
-    AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr,
-                 std::string preferred_nick = {});
+    AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr);
     ~AsyncRuntime();
 
     // Install verified guest function hooks (DebugPrintf for Main Menu detection, Rlv_SetRandSeed for monthly seeds).
@@ -63,8 +62,9 @@ public:
 private:
     enum class ReqKind { Cycle, Floor, Echo, Avenge };
 
-    void load_sidecar(const std::filesystem::path& memstick, const std::string& preferred_nick);
+    void load_sidecar(const std::filesystem::path& memstick);
     void save_sidecar();
+    void sync_profile_name(const psprecomp::GuestMemory& memory);
     std::string apply_echo_reward(psprecomp::GuestMemory& memory, std::uint32_t player) const;
     void enqueue_request(ReqKind kind, std::string method, std::string path, std::string body);
     void request_cycle_if_due(bool force);
@@ -103,6 +103,7 @@ private:
     bool was_dead_ = false;
     int last_level_end_ = 0;
     int milestone_poll_counter_ = 0;
+    int profile_poll_counter_ = 0;
     std::uint32_t sample_rng_ = 0x51F15EEDu;
     bool has_inv_snapshot_ = false;
     std::array<std::int8_t, 52> inv_ids_{};

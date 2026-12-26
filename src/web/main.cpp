@@ -32,7 +32,6 @@ struct Game {
     std::atomic<int> waiting{0};
     int target_fps = 60;
     std::uint32_t system_language = 1u;
-    std::string agent_nick;
     double due = 0;
     double graphics_ms = 0;
     double waited_ms = 0;
@@ -201,7 +200,6 @@ EMSCRIPTEN_KEEPALIVE int coded_start(int webgl, int threaded, int jit, int skip_
             .target_fps = g.target_fps,
             .smooth_aim = true,
             .system_language = g.system_language,
-            .agent_nick = g.agent_nick,
         });
     } catch (const std::exception& e) {
         EM_ASM({ Module.onGameStopped(UTF8ToString($0)); }, e.what());
@@ -241,9 +239,6 @@ EMSCRIPTEN_KEEPALIVE void coded_jit(int on) {
 }
 EMSCRIPTEN_KEEPALIVE void coded_set_language(int lang) {
     g.system_language = (lang >= 0 && lang <= 11) ? static_cast<std::uint32_t>(lang) : 1u;
-}
-EMSCRIPTEN_KEEPALIVE void coded_set_nick(const char* nick) {
-    g.agent_nick = nick ? nick : "";
 }
 EMSCRIPTEN_KEEPALIVE int coded_in_gameplay() {
     return (g.session && g.session->in_gameplay()) ? 1 : 0;
