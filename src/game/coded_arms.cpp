@@ -171,24 +171,24 @@ void install_coded_arms(Runtime& rt) {
 
 void call_system(Runtime& rt, std::string_view library, std::uint32_t nid, Ctx& ctx) {
     if (library == "sceMpeg" && nid == kMpegAvcDecode) g_movie_picture = true;
+    if (library == "sceMpeg" && nid == 0xB5F6DC87u) {  // sceMpegRingbufferAvailableSize
+        rt.invoke_import(library, nid, ctx);
+        if (ctx.gpr[2] == 0u) {
+            // Coded Arms' readThread spins on AvailableSize == 0; yield briefly instead of burning the frame budget.
+            const std::uint32_t caller = ctx.pc;
+            ctx.set_gpr(4, 500u);
+            ctx.set_gpr(31, caller);
+            rt.invoke_import("ThreadManForUser", 0xCEADEB47u, ctx);  // sceKernelDelayThread
+            ctx.set_gpr(2, 0u);
+        }
+        return;
+    }
     if (library != "IoFileMgrForUser") {
         rt.invoke_import(library, nid, ctx);
         return;
     }
     if (nid == kIoRead && sleep_before_read(rt, ctx)) return;
-    if (nid == kIoOpen) {
-        // Let normal open proceed
-    }
-    const std::uint32_t file = ctx.gpr[4];
-    const bool collects = nid == kIoPollAsync || nid == kIoWaitAsync;
-    if (collects && !g_reading.contains(file)) {
-        finish(ctx, kErrorNoAsync);
-        return;
-    }
-    if (nid == kIoReadAsync) g_reading.insert(file);
-    if (nid == kIoWaitAsync || nid == kIoClose) g_reading.erase(file);
     rt.invoke_import(library, nid, ctx);
-    if (nid == kIoPollAsync && ctx.gpr[2] == 0) g_reading.erase(file);
 }
 
 bool take_movie_picture() { return std::exchange(g_movie_picture, false); }

@@ -3,6 +3,7 @@
 #include "version.hpp"
 
 #include "jit_engine.hpp"
+#include "movie_decoder.hpp"
 #include "region_jit.hpp"
 
 #include "psprecomp/common.hpp"
@@ -93,6 +94,17 @@ void write_ppm(const std::filesystem::path& path, const std::vector<std::uint8_t
     for (std::size_t i = 0; i < rgba.size(); i += 4) out.write(reinterpret_cast<const char*>(&rgba[i]), 3);
 }
 
+struct NullMovieDecoder final : pspweb::MovieDecoder {
+    bool open() override { return true; }
+    void push(std::span<const std::uint8_t>, std::uint64_t, bool) override {}
+    bool take(std::uint32_t, std::uint8_t* rgba, std::uint32_t stride) override {
+        for (std::uint32_t y = 0; y < 272; ++y) std::fill_n(rgba + y * stride * 4, 480 * 4, std::uint8_t{0x20});
+        return true;
+    }
+    bool failed() const override { return false; }
+    void close() override {}
+};
+
 int run(const Options& o) {
     coded2k5::Session session({
         .disc = o.disc,
@@ -105,6 +117,7 @@ int run(const Options& o) {
     });
     auto& rt = session.runtime();
     auto& kernel = session.kernel();
+    if (!o.skip_intro) kernel.set_movie_decoder(std::make_shared<NullMovieDecoder>());
 
     static std::atomic<bool> finished{false};
     std::thread([&rt, limit = o.seconds] {

@@ -1,0 +1,162 @@
+diff --git a/src/host/devices.cpp b/src/host/devices.cpp
+index 48e9ede..6da2f60 100644
+--- a/src/host/devices.cpp
++++ b/src/host/devices.cpp
+@@ -70,10 +70,12 @@ void Kernel::install_devices() {
+ 
+     hle("sceUmdUser", 0x46EBB729u, "sceUmdCheckMedium", &Kernel::sceUmdCheckMedium);
+     hle("sceUmdUser", 0x6B4A146Cu, "sceUmdGetDriveStat", &Kernel::sceUmdGetDriveStat);
+-    hle("sceUmdUser", 0xC6183D47u, "sceUmdActivate", &Kernel::return_zero);
++    hle("sceUmdUser", 0xC6183D47u, "sceUmdActivate", &Kernel::sceUmdActivate);
++    hle("sceUmdUser", 0xAEE7404Du, "sceUmdRegisterUMDCallBack", &Kernel::sceUmdRegisterUMDCallBack);
++    hle("sceUmdUser", 0xBD2BDE07u, "sceUmdUnRegisterUMDCallBack", &Kernel::sceUmdUnRegisterUMDCallBack);
+     hle("sceUmdUser", 0x56202973u, "sceUmdWaitDriveStatWithTimer", &Kernel::return_zero);
+     hle("sceUmdUser", 0x8EF08FCEu, "sceUmdWaitDriveStat", &Kernel::return_zero);
+-    hle("sceUmdUser", 0x4A9E5E29u, "sceUmdWaitDriveStatCB", &Kernel::return_zero);
++    hle("sceUmdUser", 0x4A9E5E29u, "sceUmdWaitDriveStatCB", &Kernel::sceUmdWaitDriveStatCB);
+     hle("sceUmdUser", 0x6AF9B50Au, "sceUmdCancelWaitDriveStat", &Kernel::return_zero);
+     hle("sceImpose", 0x24FD7BCFu, "sceImposeGetLanguageMode", &Kernel::sceImposeGetLanguageMode);
+     hle("sceImpose", 0x36AA6E91u, "sceImposeSetLanguageMode", &Kernel::return_zero);
+@@ -382,6 +384,26 @@ void Kernel::sceAudioOutput2ChangeLength(Ctx &ctx) {
+ void Kernel::sceUmdCheckMedium(Ctx &ctx) { finish(ctx, 1u); }
+ void Kernel::sceUmdGetDriveStat(Ctx &ctx) { finish(ctx, 0x32u); } // present, ready, readable
+ 
++void Kernel::sceUmdRegisterUMDCallBack(Ctx &ctx) {
++    umd_callback_id_ = static_cast<std::int32_t>(ctx.gpr[4]);
++    finish(ctx, 0u);
++}
++
++void Kernel::sceUmdUnRegisterUMDCallBack(Ctx &ctx) {
++    if (umd_callback_id_ == static_cast<std::int32_t>(ctx.gpr[4])) umd_callback_id_ = -1;
++    finish(ctx, 0u);
++}
++
++void Kernel::sceUmdActivate(Ctx &ctx) {
++    if (umd_callback_id_ >= 0) notify_callback(umd_callback_id_, 0x22u); // present | ready
++    finish(ctx, 0u);
++}
++
++void Kernel::sceUmdWaitDriveStatCB(Ctx &ctx) {
++    if (deliver_pending_callback(ctx, 0u)) return;
++    finish(ctx, 0u);
++}
++
+ void Kernel::sceUtilityGetSystemParamInt(Ctx &ctx) {
+     std::uint32_t value = 0u;
+     switch (ctx.gpr[4]) {
+diff --git a/src/host/kernel.cpp b/src/host/kernel.cpp
+index e3145fc..5c37507 100644
+--- a/src/host/kernel.cpp
++++ b/src/host/kernel.cpp
+@@ -293,6 +293,8 @@ void Kernel::install(const std::vector<psprecomp::PspImport> &imports) {
+     hle(tm, 0x840E8133u, "sceKernelWaitThreadEndCB", &Kernel::sceKernelWaitThreadEnd);
+     hle(tm, 0xE81CAF8Fu, "sceKernelCreateCallback", &Kernel::sceKernelCreateCallback);
+     hle(tm, 0x349D6D6Cu, "sceKernelCheckCallback", &Kernel::sceKernelCheckCallback);
++    hle(tm, 0xC11BA8C4u, "sceKernelNotifyCallback", &Kernel::sceKernelNotifyCallback);
++    hle(tm, 0xEDBA5844u, "sceKernelDeleteCallback", &Kernel::sceKernelDeleteCallback);
+     hle(tm, 0x369ED59Du, "sceKernelGetSystemTimeLow", &Kernel::sceKernelGetSystemTimeLow);
+     hle(tm, 0x82BC5777u, "sceKernelGetSystemTimeWide", &Kernel::sceKernelGetSystemTimeWide);
+     hle(tm, 0xDB738F35u, "sceKernelGetSystemTime", &Kernel::sceKernelGetSystemTime);
+@@ -390,9 +392,9 @@ void Kernel::install(const std::vector<psprecomp::PspImport> &imports) {
+     hle(dp, 0x289D82FEu, "sceDisplaySetFrameBuf", &Kernel::sceDisplaySetFrameBuf);
+     hle(dp, 0xEEDA2E54u, "sceDisplayGetFrameBuf", &Kernel::sceDisplayGetFrameBuf);
+     hle(dp, 0x984C27E7u, "sceDisplayWaitVblankStart", &Kernel::sceDisplayWaitVblankStart);
+-    hle(dp, 0x46F186C3u, "sceDisplayWaitVblankStartCB", &Kernel::sceDisplayWaitVblankStart);
++    hle(dp, 0x46F186C3u, "sceDisplayWaitVblankStartCB", &Kernel::sceDisplayWaitVblankStartCB);
+     hle(dp, 0x36CDFADEu, "sceDisplayWaitVblank", &Kernel::sceDisplayWaitVblankStart);
+-    hle(dp, 0x8EB9EC49u, "sceDisplayWaitVblankCB", &Kernel::sceDisplayWaitVblankStart);
++    hle(dp, 0x8EB9EC49u, "sceDisplayWaitVblankCB", &Kernel::sceDisplayWaitVblankStartCB);
+     hle(dp, 0x9C6EAAD7u, "sceDisplayGetVcount", &Kernel::sceDisplayGetVcount);
+ 
+     hle("sceGe_user", 0xE47E40E4u, "sceGeEdramGetAddr", &Kernel::sceGeEdramGetAddr);
+@@ -1038,8 +1040,51 @@ void Kernel::sceKernelWaitThreadEnd(Ctx &ctx) {
+     block(ctx, WaitType::ThreadEnd, 0u);
+ }
+ 
+-void Kernel::sceKernelCreateCallback(Ctx &ctx) { finish(ctx, static_cast<std::uint32_t>(new_uid())); }
+-void Kernel::sceKernelCheckCallback(Ctx &ctx) { finish(ctx, 0u); }
++void Kernel::sceKernelCreateCallback(Ctx &ctx) {
++    const std::int32_t uid = new_uid();
++    user_callbacks_[uid] = UserCallback{current_uid_, ctx.gpr[5], ctx.gpr[6], ctx.gpr[28], 0, 0u};
++    finish(ctx, static_cast<std::uint32_t>(uid));
++}
++
++void Kernel::sceKernelDeleteCallback(Ctx &ctx) {
++    user_callbacks_.erase(static_cast<std::int32_t>(ctx.gpr[4]));
++    finish(ctx, 0u);
++}
++
++void Kernel::notify_callback(std::int32_t cbid, std::uint32_t arg) {
++    const auto it = user_callbacks_.find(cbid);
++    if (it == user_callbacks_.end()) return;
++    ++it->second.notify_count;
++    it->second.notify_arg = arg;
++}
++
++void Kernel::sceKernelNotifyCallback(Ctx &ctx) {
++    notify_callback(static_cast<std::int32_t>(ctx.gpr[4]), ctx.gpr[5]);
++    finish(ctx, 0u);
++}
++
++bool Kernel::deliver_pending_callback(Ctx &ctx, std::uint32_t return_result) {
++    for (auto &[uid, cb] : user_callbacks_) {
++        if (cb.owner_uid == current_uid_ && cb.notify_count > 0 && cb.func != 0u) {
++            const std::uint32_t count = static_cast<std::uint32_t>(cb.notify_count);
++            const std::uint32_t arg = cb.notify_arg;
++            cb.notify_count = 0;
++            call_guest(ctx, cb.func, {count, arg, cb.common}, [return_result](std::uint32_t) { return return_result; }, cb.gp);
++            return true;
++        }
++    }
++    return false;
++}
++
++void Kernel::sceKernelCheckCallback(Ctx &ctx) {
++    if (deliver_pending_callback(ctx, 1u)) return;
++    finish(ctx, 0u);
++}
++
++void Kernel::sceDisplayWaitVblankStartCB(Ctx &ctx) {
++    if (deliver_pending_callback(ctx, 0u)) return;
++    block(ctx, WaitType::Vblank, 0u);
++}
+ 
+ void Kernel::sceKernelGetSystemTimeLow(Ctx &ctx) { finish(ctx, static_cast<std::uint32_t>(now_us())); }
+ void Kernel::sceKernelGetSystemTimeWide(Ctx &ctx) { finish64(ctx, now_us()); }
+diff --git a/src/host/kernel.hpp b/src/host/kernel.hpp
+index 5989228..15777bb 100644
+--- a/src/host/kernel.hpp
++++ b/src/host/kernel.hpp
+@@ -362,6 +362,15 @@ private:
+     void sceKernelWaitThreadEnd(Ctx &ctx);
+     void sceKernelCreateCallback(Ctx &ctx);
+     void sceKernelCheckCallback(Ctx &ctx);
++    void sceKernelNotifyCallback(Ctx &ctx);
++    void sceKernelDeleteCallback(Ctx &ctx);
++    void sceDisplayWaitVblankStartCB(Ctx &ctx);
++    void sceUmdRegisterUMDCallBack(Ctx &ctx);
++    void sceUmdUnRegisterUMDCallBack(Ctx &ctx);
++    void sceUmdActivate(Ctx &ctx);
++    void sceUmdWaitDriveStatCB(Ctx &ctx);
++    bool deliver_pending_callback(Ctx &ctx, std::uint32_t return_result);
++    void notify_callback(std::int32_t cbid, std::uint32_t arg);
+     void sceKernelGetSystemTimeLow(Ctx &ctx);
+     void sceKernelGetSystemTimeWide(Ctx &ctx);
+     void sceKernelGetSystemTime(Ctx &ctx);
+@@ -550,6 +559,16 @@ private:
+         std::int32_t caller{};
+         std::function<std::uint32_t(std::uint32_t)> done;
+     };
++    struct UserCallback {
++        std::int32_t owner_uid{};
++        std::uint32_t func{};
++        std::uint32_t common{};
++        std::uint32_t gp{};
++        int notify_count{};
++        std::uint32_t notify_arg{};
++    };
++    std::map<std::int32_t, UserCallback> user_callbacks_;
++    std::int32_t umd_callback_id_{-1};
+     std::map<std::int32_t, GuestCall> guest_calls_;   // callback thread uid -> waiting caller
+ 
+     // mpeg.cpp: sceMpeg (movies are consumed without decoding for now).

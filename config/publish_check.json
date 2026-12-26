@@ -57,7 +57,8 @@
     "PIC0.PNG",
     "PIC1.PNG",
     "SND0.AT3",
-    "DATA.BIN"
+    "DATA.BIN",
+    "CODED.ARM"
   ],
   "game_name_patterns": [
     "^Coded Arms.*\\.(iso|cso|chd|zip|7z)$",

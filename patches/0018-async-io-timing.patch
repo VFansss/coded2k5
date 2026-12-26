@@ -1,0 +1,41 @@
+diff --git a/src/host/io.cpp b/src/host/io.cpp
+index dff16bc..e2bad7f 100644
+--- a/src/host/io.cpp
++++ b/src/host/io.cpp
+@@ -479,6 +479,7 @@ void Kernel::sceIoOpenAsync(Ctx &ctx) {
+     if (!ok) std::cerr << "[io] async open failed: " << psp_path << "\n";
+     if (std::getenv("PSPWEB_TRACE_IO") != nullptr) std::cerr << "[io] open async " << psp_path << " -> " << fd << "\n";
+     open.async_result = ok ? fd : static_cast<std::int32_t>(kErrorFileNotFound);
++    open.async_ready_us = now_us() + 4000u;
+     files_[fd] = std::move(open);
+     finish(ctx, static_cast<std::uint32_t>(fd));
+ }
+@@ -507,6 +508,7 @@ void Kernel::sceIoReadAsync(Ctx &ctx) {
+         std::cerr << "[io] read async fd " << fd << " " << ctx.gpr[6] << " bytes at " << std::ftell(it->second.file)
+                   << " -> " << it->second.async_result << "\n";
+     it->second.async_pending = false;
++    it->second.async_ready_us = now_us() + std::max<std::uint64_t>(100u, ctx.gpr[6] / 8u);
+     finish(ctx, 0u);
+ }
+ 
+@@ -568,7 +570,7 @@ void Kernel::sceIoWaitAsync(Ctx &ctx) {
+ 
+ void Kernel::sceIoPollAsync(Ctx &ctx) {
+     const auto it = files_.find(static_cast<std::int32_t>(ctx.gpr[4]));
+-    if (it != files_.end() && it->second.async_pending) {
++    if (it != files_.end() && (it->second.async_pending || now_us() < it->second.async_ready_us)) {
+         finish(ctx, 1u);
+         return;
+     }
+diff --git a/src/host/kernel.hpp b/src/host/kernel.hpp
+index 15777bb..40c3d84 100644
+--- a/src/host/kernel.hpp
++++ b/src/host/kernel.hpp
+@@ -99,6 +99,7 @@ struct OpenFile {
+     std::uint64_t position{};   // web and decrypted files track their own position
+     std::string path;
+     std::int64_t async_result{};
++    std::uint64_t async_ready_us{};
+     bool async_pending{};
+     bool closing{};
+     // Set once a PGD (DRM) file has been decrypted; reads come from here then.
