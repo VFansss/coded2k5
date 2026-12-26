@@ -1,0 +1,137 @@
+/* Unified FPS touch controls for coded2k5 (Web & Android parity). */
+#touch {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#touch.is-hidden > :not(#show-buttons) { display: none !important; }
+#touch:not(.is-hidden) #show-buttons { display: none !important; }
+
+#show-buttons {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1.5px solid #1ee38b88;
+  background: #06120dcc;
+  color: #7affc2;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+}
+
+.touch-aim-zone {
+  position: absolute;
+  left: 42%;
+  top: 8%;
+  right: 0;
+  bottom: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-stick {
+  position: absolute;
+  left: 6%;
+  bottom: 10%;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  border: 2px solid #1ee38b88;
+  background: #06140e66;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: #1ee38baa;
+  border: 2px solid #7affc2;
+  pointer-events: none;
+}
+
+.touch-btn {
+  position: absolute;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: 50%;
+  border: 2px solid #1ee38baa;
+  background: #06140ea8;
+  color: #ebfff5;
+  font: 700 12px/1 ui-monospace, Consolas, monospace;
+  letter-spacing: .04em;
+  pointer-events: auto;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+
+.touch-btn.is-down {
+  background: #1ee38bcc;
+  color: #04120b;
+  transform: scale(0.95);
+}
+
+.touch-btn.btn-fire {
+  width: 72px;
+  height: 72px;
+  right: 8%;
+  bottom: 16%;
+  border-color: #42ffaa;
+  background: #0e7a4acc;
+  font-size: 13px;
+}
+
+.touch-btn.btn-jump { width: 54px; height: 54px; right: 5%; bottom: 48%; }
+.touch-btn.btn-zoom { width: 52px; height: 52px; right: 20%; bottom: 44%; }
+.touch-btn.btn-reload { width: 52px; height: 52px; right: 24%; bottom: 12%; }
+.touch-btn.btn-wprev { width: 46px; height: 46px; left: 28%; bottom: 8%; border-radius: 10px; }
+.touch-btn.btn-wnext { width: 46px; height: 46px; left: 37%; bottom: 8%; border-radius: 10px; }
+.touch-btn.btn-map { min-width: 58px; min-height: 32px; border-radius: 8px; left: 41%; top: 4%; font-size: 11px; }
+.touch-btn.btn-pause { min-width: 58px; min-height: 32px; border-radius: 8px; right: 41%; top: 4%; font-size: 11px; }
+
+/* Menu mode buttons */
+#touch[data-mode="gameplay"] .touch-menu-only { display: none !important; }
+#touch[data-mode="menu"] .touch-fps-only { display: none !important; }
+
+.touch-dpad {
+  position: absolute;
+  left: 6%;
+  bottom: 10%;
+  width: 126px;
+  height: 126px;
+  pointer-events: none;
+}
+.touch-dpad .touch-btn { width: 42px; height: 42px; border-radius: 8px; }
+.touch-dpad .d-up { left: 42px; top: 0; }
+.touch-dpad .d-down { left: 42px; bottom: 0; }
+.touch-dpad .d-left { left: 0; top: 42px; }
+.touch-dpad .d-right { right: 0; top: 42px; }
+
+.touch-faces {
+  position: absolute;
+  right: 6%;
+  bottom: 10%;
+  width: 132px;
+  height: 132px;
+  pointer-events: none;
+}
+.touch-faces .touch-btn { width: 44px; height: 44px; }
+.touch-faces .f-tri { left: 44px; top: 0; }
+.touch-faces .f-cross { left: 44px; bottom: 0; }
+.touch-faces .f-sq { left: 0; top: 44px; }
+.touch-faces .f-cir { right: 0; top: 44px; }

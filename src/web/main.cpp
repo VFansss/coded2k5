@@ -1,0 +1,199 @@
+// coded2k5 WebAssembly entry point: WebGL 2 / Software rendering, Region JIT,
+// smooth aim (mouse + right stick + FPS touch drag), and 60 Hz pacing.
+#include "session.hpp"
+#include "version.hpp"
+
+#include "ge_gl.hpp"
+
+#include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <string>
+#include <vector>
+
+#pragma clang diagnostic ignored "-Wdollar-in-identifier-extension"
+
+namespace {
+
+constexpr int kWidth = 480;
+constexpr int kHeight = 272;
+constexpr double kVblankMs = 1001.0 / 60.0;  // 59.94 Hz
+
+struct Game {
+    std::unique_ptr<coded2k5::Session> session;
+    std::unique_ptr<pspweb::GeGl> renderer;
+    std::atomic<bool> drawing{false};
+    std::atomic<int> wanted_scale{1};
+    std::atomic<int> waiting{0};
+    int target_fps = 60;
+    double due = 0;
+    double graphics_ms = 0;
+    double waited_ms = 0;
+    coded2k5::Pad pad;
+    float pending_aim_dx = 0.0f;
+    float pending_aim_dy = 0.0f;
+    std::vector<std::uint8_t> picture;
+};
+Game g;
+
+void start_renderer(bool threaded) {
+    EmscriptenWebGLContextAttributes attr;
+    emscripten_webgl_init_context_attributes(&attr);
+    attr.majorVersion = 2;
+    attr.alpha = attr.depth = attr.stencil = attr.antialias = false;
+    attr.powerPreference = EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE;
+    if (threaded) attr.proxyContextToMainThread = EMSCRIPTEN_WEBGL_CONTEXT_PROXY_DISALLOW;
+    const auto ctx = emscripten_webgl_create_context("#canvas", &attr);
+    auto renderer = std::make_unique<pspweb::GeGl>(g.session->runtime().memory());
+    if (ctx <= 0 || emscripten_webgl_make_context_current(ctx) != EMSCRIPTEN_RESULT_SUCCESS || !renderer->init()) {
+        MAIN_THREAD_ASYNC_EM_ASM({ Module.onGameStopped("WebGL 2 failed to initialize. Try ?video=software."); });
+        return;
+    }
+    g.renderer = std::move(renderer);
+    g.session->kernel().ge().set_gl(g.renderer.get());
+    g.drawing = true;
+}
+
+void show_picture() {
+    auto& kernel = g.session->kernel();
+    auto& worker = kernel.ge_worker();
+    if (!g.picture.empty()) {
+        kernel.read_framebuffer(g.picture.data());
+        EM_ASM({ Module.onPicture(HEAPU8.subarray($0, $0 + $1)); }, g.picture.data(), g.picture.size());
+        return;
+    }
+    if (g.waiting.load() > 1) return;
+    ++g.waiting;
+    const auto& d = kernel.display();
+    worker.post([&worker, fb = d.framebuffer, stride = d.stride, format = d.format] {
+        --g.waiting;
+        if (!g.drawing) return;
+        const int scale = std::clamp(g.wanted_scale.load(), 1, g.renderer->max_render_scale());
+        int w = 0, h = 0;
+        emscripten_get_canvas_element_size("#canvas", &w, &h);
+        if (scale != g.renderer->render_scale() || w != kWidth * scale) {
+            const int used = g.renderer->set_render_scale(scale);
+            emscripten_set_canvas_element_size("#canvas", kWidth * used, kHeight * used);
+        }
+        const int used = g.renderer->render_scale();
+        g.renderer->present(fb, stride, format, 0, kWidth * used, kHeight * used);
+        worker.mark_presented();
+    });
+}
+
+bool run_vblank() {
+    auto& kernel = g.session->kernel();
+    const double began = emscripten_get_now();
+    coded2k5::Pad pad = g.pad;
+    pad.aim_dx = g.pending_aim_dx;
+    pad.aim_dy = g.pending_aim_dy;
+    g.pending_aim_dx = 0.0f;
+    g.pending_aim_dy = 0.0f;
+    g.session->set_pad(pad);
+    const bool alive = g.session->frame(14.0);
+    const double all = emscripten_get_now() - began;
+    if (g.picture.empty())
+        kernel.ge_worker().post([] { if (g.drawing) g.renderer->next_frame(); });
+
+    const double waited = kernel.ge_wait_ms();
+    const double graphics = kernel.ge_worker().busy_ms();
+    const double cpu = all - (waited - g.waited_ms);
+    EM_ASM({ Module.onVblank($0, $1, $2, $3, $4); },
+           cpu, graphics - g.graphics_ms, static_cast<int>(kernel.display().flips),
+           g.target_fps, g.session->in_gameplay() ? 1 : 0);
+    g.waited_ms = waited;
+    g.graphics_ms = graphics;
+    return alive;
+}
+
+void tick() {
+    const double now = emscripten_get_now();
+    if (now - g.due > 100.0) g.due = now;
+    int done = 0;
+    while (done < 2 && now - g.due >= (done == 0 ? -kVblankMs / 2 : kVblankMs / 2)) {
+        g.due += kVblankMs;
+        ++done;
+        std::string why;
+        try {
+            if (run_vblank()) continue;
+            why = g.session->kernel().halt_reason();
+        } catch (const std::exception& e) {
+            why = e.what();
+        }
+        emscripten_cancel_main_loop();
+        EM_ASM({ Module.onGameStopped(UTF8ToString($0)); }, why.c_str());
+        return;
+    }
+    if (done > 0) show_picture();
+}
+
+}  // namespace
+
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE int coded_start(int webgl, int threaded, int jit, int skip_intro, int target_fps) {
+    g.target_fps = target_fps <= 30 ? 30 : 60;
+    try {
+        g.session = std::make_unique<coded2k5::Session>(coded2k5::Session::Config{
+            .disc = "/disc",
+            .memstick = "/coded2k5/ms0",
+            .manifest = "/disc.manifest",
+            .jit = jit != 0,
+            .jit_in_background = true,
+            .skip_intro = skip_intro != 0,
+            .simulated_clock = false,
+            .target_fps = g.target_fps,
+            .smooth_aim = true,
+        });
+    } catch (const std::exception& e) {
+        EM_ASM({ Module.onGameStopped(UTF8ToString($0)); }, e.what());
+        return 0;
+    }
+    auto& kernel = g.session->kernel();
+    if (webgl == 0) g.picture.resize(static_cast<std::size_t>(kWidth) * kHeight * 4);
+    else if (threaded != 0) kernel.ge_worker().start([] { start_renderer(true); }, "#canvas");
+    else start_renderer(false);
+    kernel.set_audio_sink([](const std::int16_t* samples, std::uint32_t frames) {
+        EM_ASM({ Module.onSound(HEAP16.subarray($0 >> 1, ($0 >> 1) + $1 * 2)); }, samples, frames);
+    });
+    g.due = emscripten_get_now();
+    emscripten_set_main_loop(tick, 0, false);
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE void coded_pad(int buttons, int x, int y, double aim_dx, double aim_dy, int invert_y) {
+    g.pad.buttons = static_cast<std::uint32_t>(buttons);
+    g.pad.x = static_cast<std::uint8_t>(x);
+    g.pad.y = static_cast<std::uint8_t>(y);
+    g.pad.invert_y = invert_y != 0;
+    g.pending_aim_dx += static_cast<float>(aim_dx);
+    g.pending_aim_dy += static_cast<float>(aim_dy);
+}
+
+EMSCRIPTEN_KEEPALIVE void coded_scale(int scale) { g.wanted_scale = scale; }
+EMSCRIPTEN_KEEPALIVE void coded_rate(int rate) {
+    g.target_fps = rate <= 30 ? 30 : 60;
+    if (g.session) g.session->set_target_fps(g.target_fps);
+}
+EMSCRIPTEN_KEEPALIVE void coded_smooth_aim(int on) {
+    if (g.session) g.session->set_smooth_aim(on != 0);
+}
+EMSCRIPTEN_KEEPALIVE void coded_jit(int on) {
+    if (g.session) g.session->set_jit(on != 0);
+}
+EMSCRIPTEN_KEEPALIVE int coded_in_gameplay() {
+    return (g.session && g.session->in_gameplay()) ? 1 : 0;
+}
+
+}  // extern "C"
+
+int main() {
+    const std::string version(coded2k5::version());
+    EM_ASM({ Module.onProgramReady(UTF8ToString($0)); }, version.c_str());
+    return 0;
+}

@@ -1,0 +1,89 @@
+/* Coded Arms cyber-terminal theme: obsidian A.I.D.A. chassis, phosphor matrix green display,
+   high-contrast emerald action buttons (>4.5:1 with white/dark ink), and crisp reticle borders. */
+:root {
+  color-scheme: dark;
+  --bg: #050c09;
+  --panel: #0a1711;
+  --panel-alt: #0f241b;
+  --well: #06100c;
+  --tab: #0c1d15;
+  --stage-bg: #040907;
+  --text: #ebfff5;
+  --text-2: #b9e5cf;
+  --muted: #7eb59a;
+  --border: #1e573e;
+  --rule: #184431;
+  --kbd: #08150f;
+  --accent: #1ee38b;
+  --accent-hover: #42ffaa;
+  --accent-btn: #0e7a4a;
+  --accent-btn-hover: #13965b;
+  --accent-ink: #03150d;
+  --play: #1ee38b;
+  --play-hover: #42ffaa;
+  --lcd: #0c261b;
+  --lcd-ink: #7affc2;
+  --bezel: #020604;
+  --ok: #42ffaa;
+  --ok-tint: #0d2e1f;
+  --err: #ff8e80;
+  --err-tint: #3a1414;
+  --ctl: #1ee38b1a;
+  --radius: 10px;
+  --radius-sm: 5px;
+}
+
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 50% 0%, #1ee38b18 0%, transparent 55%),
+    radial-gradient(#1ee38b1f 1.5px, transparent 1.5px);
+  background-size: 100% 100%, 22px 22px;
+}
+
+.site-header { max-width: 900px; margin-inline: auto; padding: 20px 0; }
+.logo { width: 52px; height: 52px; border-radius: 10px; }
+.brand-name { font-size: 2.25rem; font-weight: 850; line-height: 1; letter-spacing: .04em; text-transform: uppercase; }
+.brand-tag { color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: .85rem; letter-spacing: .08em; }
+h1 { font-size: 2.25rem; line-height: 1.1; }
+h2 { font-size: 1.35rem; line-height: 1.25; }
+h3 { font-size: 1.05rem; line-height: 1.35; }
+.nav-link, #repo-link { min-height: 44px; }
+.btn:not(.btn-play) { background: var(--panel-alt); border-color: var(--border); color: var(--text); }
+.btn:not(.btn-play):hover:not(:disabled) { background: #163628; border-color: var(--accent); }
+.btn-accent:not(#repo-link, #fullscreen) { background: var(--accent-btn); border-color: var(--accent); color: #ffffff; }
+.btn-accent:not(#repo-link, #fullscreen):hover:not(:disabled) { background: var(--accent-btn-hover); color: #ffffff; }
+
+.stage, .stage-bar, .tab-panel, .native-box, .portal-notice { border: 1px solid var(--border); }
+.stage { border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 0 28px #1ee38b14; }
+.stage-panel { min-height: 340px; background: linear-gradient(180deg, #091711, #050d09); }
+.btn-play {
+  background: var(--play);
+  color: var(--accent-ink);
+  border: 2px solid #7affc2;
+  border-radius: 8px;
+  font-size: 1.45rem;
+  font-weight: 850;
+  min-height: 62px;
+}
+.btn-play:hover:not(:disabled) { background: var(--play-hover); }
+.btn-play:disabled { opacity: 1; background: #13281f; border-color: var(--border); color: #6b917f; }
+.stage-bar { padding: 10px; background: var(--panel-alt); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.status-line {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--lcd);
+  font-family: ui-monospace, Consolas, monospace;
+}
+.status-line .status, .status-line .meta { color: var(--lcd-ink); }
+.dropzone { min-height: 128px; background: var(--well); border-color: var(--border); }
+.dropzone:hover, .dropzone.drag-over { border-color: var(--accent); background: #0d2219; }
+.dropzone.has-file { border-color: var(--accent); }
+.tab { min-height: 44px; background: var(--tab); color: var(--text-2); }
+.tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+.opt-item input[type="checkbox"], .check input { accent-color: var(--accent); }
+.opt-item, .mc-card, .mc-code-box, .mc-verify-box, .mc-peer-row, .mc-backup-bar { background: var(--well); }
+.bgm-player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.bgm-player select { flex: 1; min-width: 160px; }
