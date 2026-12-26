@@ -191,6 +191,8 @@ public final class GameActivity extends SDLActivity {
 
         String lang = Locale.getDefault().getLanguage();
         if (lang == null || lang.isEmpty()) lang = "en";
+        String nick = getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE)
+                .getString("agent_nick", "").trim();
 
         List<String> args = new ArrayList<>();
         args.add("--disc");            args.add(disc.getAbsolutePath());
@@ -202,6 +204,9 @@ public final class GameActivity extends SDLActivity {
         args.add("--invert-y");        args.add(invertY ? "1" : "0");
         args.add("--debug-mode");      args.add(debugMode ? "1" : "0");
         args.add("--lang");            args.add(lang);
+        if (!nick.isEmpty()) {
+            args.add("--nick");        args.add(nick);
+        }
         return args.toArray(new String[0]);
     }
 

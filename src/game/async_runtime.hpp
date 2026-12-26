@@ -29,7 +29,8 @@ struct AsyncHttpRequest {
 
 class AsyncRuntime {
 public:
-    AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr);
+    AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr,
+                 std::string preferred_nick = {});
     ~AsyncRuntime();
 
     // Install verified guest function hooks (DebugPrintf for Main Menu detection, Rlv_SetRandSeed for monthly seeds).
@@ -39,8 +40,8 @@ public:
     // Filter pad buttons and vertical analog stick when the Main Menu's extra ASYNC ONLINE entry or screen is active.
     std::uint32_t filter_pad(std::uint32_t raw_buttons, std::uint8_t& analog_y, psprecomp::GuestMemory& memory);
 
-    // Per-frame tick: detects floor transitions, proximity intel, deaths, floor clears, milestones.
-    void tick(const psprecomp::GuestMemory& memory, bool in_gameplay, bool in_movie);
+    // Per-frame tick: detects floor transitions, proximity intel + reward (+10 HP or ammo), deaths, clears, milestones.
+    void tick(psprecomp::GuestMemory& memory, bool in_gameplay, bool in_movie);
 
     // Toggle/open the dedicated ASYNC ONLINE screen manually (e.g. desktop shortcut F4).
     void toggle_screen_hotkey();
@@ -62,8 +63,9 @@ public:
 private:
     enum class ReqKind { Cycle, Floor, Echo, Avenge };
 
-    void load_sidecar();
+    void load_sidecar(const std::filesystem::path& memstick, const std::string& preferred_nick);
     void save_sidecar();
+    std::string apply_echo_reward(psprecomp::GuestMemory& memory, std::uint32_t player) const;
     void enqueue_request(ReqKind kind, std::string method, std::string path, std::string body);
     void request_cycle_if_due(bool force);
     void snapshot_inventory(const psprecomp::GuestMemory& memory);
@@ -86,6 +88,8 @@ private:
     bool async_entry_selected_ = false;
     bool async_screen_open_ = false;
     std::uint32_t prev_buttons_ = 0;
+    std::uint32_t swallow_until_release_ = 0;
+    int close_cooldown_frames_ = 0;
     std::string status_line_;
 
     // Intel banner state

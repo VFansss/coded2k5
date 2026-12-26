@@ -144,7 +144,8 @@ void test_self_exclusion_max6_cap_and_proximity() {
     // Near echo #2 (10, 0, 5)
     const auto hit = st.check_proximity(0.0f, 0.0f, 0.0f, 45.0f);
     expect(hit.has_value() && hit->id == 2, "proximity detects closest unseen other-agent echo");
-    expect(coded2k5::format_echo_intel(*hit).find("K7 fell here") != std::string::npos, "intel formatted");
+    expect(coded2k5::format_echo_intel(*hit, "+10 HP").find("K7 fell here") != std::string::npos, "intel formatted");
+    expect(coded2k5::format_echo_intel(*hit, "+10 HP").find("[+10 HP]") != std::string::npos, "intel includes reward tag");
     expect(st.sidecar().echoes_seen == 1, "echoes_seen incremented");
 
     // Second proximity check at same spot does not re-trigger already seen echo

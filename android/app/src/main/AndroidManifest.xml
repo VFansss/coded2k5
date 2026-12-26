@@ -44,6 +44,7 @@
         <provider
             android:name=".CodedDocumentsProvider"
             android:authorities="${applicationId}.saves"
+            android:enabled="true"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">

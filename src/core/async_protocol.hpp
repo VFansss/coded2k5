@@ -91,7 +91,7 @@ std::uint32_t floor_seed(std::string_view month_id, std::string_view game,
 std::string generate_agent_id(std::uint64_t entropy_a, std::uint64_t entropy_b);
 std::string sanitize_agent_name(std::string_view raw);
 std::string weapon_display_name(int weapon_id);
-std::string format_echo_intel(const AsyncEcho& echo);
+std::string format_echo_intel(const AsyncEcho& echo, std::string_view reward_tag = {});
 
 // Sidecar JSON (ms0/PSP/SAVEDATA/CODED_ASYNC.JSON)
 std::string serialize_sidecar_json(const AsyncSidecar& sc);

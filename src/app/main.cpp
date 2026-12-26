@@ -42,6 +42,7 @@ struct Options {
     fs::path iso;
     std::string game;  // "", "ca1", "contagion"
     std::string lang;  // optional ISO 639-1 tag (e.g. "it", "fr", "de", "es", "en")
+    std::string nick;  // optional Async Online nickname (max 16 ASCII chars)
     int capture_frame = 0;
     fs::path capture_path;
     coded2k5::Screen::Options screen;
@@ -74,6 +75,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (flag == "--data") o.data = from_utf8(val);
         else if (flag == "--game") o.game = val;
         else if (flag == "--lang") o.lang = val;
+        else if (flag == "--nick") o.nick = val;
         else if (flag == "--capture") {
             const std::string s(val);
             const auto sep = s.find(':');
@@ -523,6 +525,7 @@ int main(int argc, char** argv) {
             .target_fps = settings.target_fps,
             .smooth_aim = settings.smooth_aim,
             .system_language = sys_lang,
+            .agent_nick = opt.nick,
         });
 
         if (!settings.skip_intro) {

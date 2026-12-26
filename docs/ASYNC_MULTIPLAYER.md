@@ -56,8 +56,11 @@ floor_seed = mix32(fnv1a32("coded2k5:floor:v1:" + month_id + ":" + game + ":" + 
 | `u` | `upgrade_found` | Player picks up an optiskill / upgrade / boost | `DISCOVERY: Agent_R4 found Optiskill Boost here` |
 | `l` | `weapon_level` | Player's equipped weapon reaches a new level (`>= 2`) | `MILESTONE: Agent_V9 reached Pulse Rifle Lv.4` |
 
-### Non-invasive interaction
-- **Proximity intel:** Approaching within `45.0` world units of an echo displays a discreet cyber-green Tactical Intel bar for ~4 seconds and marks the echo as `seen` (only once per floor visit).
+### Echo interaction & balanced supply bonus
+- **Proximity intel + light supply bonus:** Approaching within `45.0` world units of another player's unseen echo displays a discreet cyber-green Tactical Intel bar showing that player's nickname and event for ~4.5 seconds, marks the echo as `seen` (once per echo), and grants a modest, balanced supply pickup:
+  - **`+10 HP`** (capped at player's current max HP) if the player is wounded, **or**
+  - **`+1 ammo pack`** for the player's equipped weapon (from `g_ammo_param_table`, capped at max ammo) if already at full health.
+- **Player Nickname (`agentName`):** Configurable in Android & Web options (or auto-picked from the player's customized save profile / `AGENT-XXXX`), strictly sanitized to 1..16 safe ASCII chars (`[A-Za-z0-9 _.-]`) on both client and server.
 - **Echo Avenged:** Clearing a floor without dying while ≥ 1 other agent's `death` echo was present on that floor increments `echoes_avenged` locally and sends one tiny `POST /api/avenge` notification.
 
 ### Bandwidth & anti-spam controls

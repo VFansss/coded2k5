@@ -46,6 +46,7 @@ public:
         int target_fps = 60;  // 60 FPS preselected everywhere
         bool smooth_aim = true;
         std::uint32_t system_language = 1u;  // PSP_SYSTEMPARAM_LANGUAGE_* (1=English, 5=Italian, etc.)
+        std::string agent_nick;              // Optional nickname for Async Online echoes
     };
 
     explicit Session(const Config& config);

@@ -35,6 +35,7 @@ const defaults = {
   scale: 0,
   startFs: false,
   muted: false,
+  agentNick: "",
   debugMode: new URLSearchParams(location.search).get("debug") === "1",
 };
 
@@ -348,6 +349,18 @@ async function startGame() {
       const tag = (navigator.language || "en").slice(0, 2).toLowerCase();
       const map = { ja: 0, en: 1, fr: 2, es: 3, de: 4, it: 5, nl: 6, pt: 7, ru: 8, ko: 9, zh: 10 };
       Module._coded_set_language(map[tag] ?? 1);
+    }
+    if (settings.agentNick && typeof Module._coded_set_nick === "function" && Module._malloc && Module.stringToUTF8) {
+      const clean = String(settings.agentNick).replace(/[^A-Za-z0-9 _.-]/g, "").trim().slice(0, 16);
+      if (clean) {
+        const len = Module.lengthBytesUTF8(clean) + 1;
+        const ptr = Module._malloc(len);
+        if (ptr) {
+          Module.stringToUTF8(clean, ptr, len);
+          Module._coded_set_nick(ptr);
+          Module._free(ptr);
+        }
+      }
     }
     const ok = Module._coded_start(1, 0, settings.jit ? 1 : 0, settings.skipIntro ? 1 : 0, settings.rate, settings.debugMode ? 1 : 0);
     if (!ok) throw new Error("Runtime failed to start.");
@@ -761,6 +774,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("invert-y").checked = settings.invertY;
   $("aim-sens").value = String(settings.aimSens);
   $("skip-intro").checked = settings.skipIntro;
+  if ($("agent-nick")) $("agent-nick").value = settings.agentNick || "";
   $("counter").checked = settings.counter;
   $("debug-mode").checked = settings.debugMode;
   $("jit").checked = settings.jit;
@@ -777,6 +791,11 @@ document.addEventListener("DOMContentLoaded", () => {
   $("invert-y").addEventListener("change", (e) => { settings.invertY = e.target.checked; saveSettings(); });
   $("aim-sens").addEventListener("input", (e) => { settings.aimSens = Number(e.target.value); saveSettings(); });
   $("skip-intro").addEventListener("change", (e) => { settings.skipIntro = e.target.checked; saveSettings(); });
+  $("agent-nick")?.addEventListener("input", (e) => {
+    settings.agentNick = e.target.value.replace(/[^A-Za-z0-9 _.-]/g, "").slice(0, 16);
+    e.target.value = settings.agentNick;
+    saveSettings();
+  });
   $("counter").addEventListener("change", (e) => { settings.counter = e.target.checked; saveSettings(); });
   $("debug-mode").addEventListener("change", (e) => { settings.debugMode = e.target.checked; saveSettings(); });
   $("jit").addEventListener("change", (e) => {

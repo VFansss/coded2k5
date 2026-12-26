@@ -194,12 +194,12 @@ void draw_async_screen(Canvas& cv, const AsyncOverlayView& view) {
     cv.draw_text(px + pw - bw + 4, py + 10, badge,
                  view.online_enabled ? Color{190, 255, 220, 255} : Color{190, 200, 198, 255}, 1);
 
-    // Concise explanation (Offline vs Online Async)
-    cv.draw_text(px + 12, py + 34, "SHARED MONTHLY SEEDS + OTHER AGENTS' ECHOES (ZERO LAG).",
-                 Color{195, 240, 220, 255}, 1);
-    cv.draw_text(px + 12, py + 45, "ONLINE: ROTATING MONTHLY LAYOUTS + DEATH & FIND ECHOES.",
-                 Color{140, 210, 180, 255}, 1);
-    cv.draw_text(px + 12, py + 56, "OFFLINE: STANDARD RANDOM SEEDS, 0 NETWORK CALLS.",
+    // Concise, expressive explanation (Offline vs Online Async + echo reward)
+    cv.draw_text(px + 12, py + 34, "OFFLINE: STANDARD CODED ARMS - LEVELS RANDOMIZED EACH TIME.",
+                 Color{170, 225, 200, 255}, 1);
+    cv.draw_text(px + 12, py + 45, "ONLINE: ROTATING SHARED SEEDS - MEET OTHER PLAYERS' ECHOES.",
+                 Color{120, 255, 190, 255}, 1);
+    cv.draw_text(px + 12, py + 56, "FIND AN ECHO FOR +10 HP OR AMMO. ZERO CALLS WHEN OFFLINE.",
                  Color{140, 210, 180, 255}, 1);
 
     // Monthly cycle telemetry box
@@ -222,8 +222,9 @@ void draw_async_screen(Canvas& cv, const AsyncOverlayView& view) {
     cv.draw_text(bx + 215, by + 24, std::string("SYNC: ") + sync_label,
                  (view.online_enabled && view.cycle.synced) ? Color{0, 245, 135, 255} : Color{165, 195, 180, 255}, 1);
 
-    const std::string ghosts_line = "MONTHLY GHOSTS SAVED: " + std::to_string(view.cycle.total_echoes) +
-                                    "   AGENTS: " + std::to_string(view.cycle.unique_agents);
+    const std::string ghosts_line = "GHOSTS: " + std::to_string(view.cycle.total_echoes) +
+                                    "  AGENTS: " + std::to_string(view.cycle.unique_agents) +
+                                    "  NICK: " + sanitize_agent_name(view.sidecar.agent_name);
     cv.draw_text(bx + 10, by + 39, ghosts_line, Color{180, 245, 215, 255}, 1);
 
     const std::string stats_line = "YOUR STATS - SEEN: " + std::to_string(view.sidecar.echoes_seen) +

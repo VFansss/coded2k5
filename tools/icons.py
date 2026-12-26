@@ -17,7 +17,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MASTER_SVG = ROOT / "media" / "logo.svg"
 WINDOWS_ICO = ROOT / "packaging" / "windows" / "coded2k5.ico"
-ANDROID_DRAWABLE = ROOT / "android" / "app" / "src" / "main" / "res" / "drawable"
+ANDROID_RES = ROOT / "android" / "app" / "src" / "main" / "res"
+ANDROID_DRAWABLE = ANDROID_RES / "drawable"
+ANDROID_MIPMAPS = (
+    ("mipmap-mdpi", 48),
+    ("mipmap-hdpi", 72),
+    ("mipmap-xhdpi", 96),
+    ("mipmap-xxhdpi", 144),
+    ("mipmap-xxxhdpi", 192),
+)
 
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 SVG_NS = "{http://www.w3.org/2000/svg}"
@@ -401,12 +409,20 @@ def write_android_drawables(shapes: list[dict]) -> None:
     (ANDROID_DRAWABLE / "ic_skull_plain.xml").write_text(mono_xml, encoding="utf-8", newline="\n")
 
 
+def write_android_mipmaps(view_size: float, shapes: list[dict]) -> None:
+    for folder, size in ANDROID_MIPMAPS:
+        out_dir = ANDROID_RES / folder
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "ic_launcher.png").write_bytes(encode_png(size, render_rgba(view_size, shapes, size)))
+
+
 def generate(svg_path: Path = MASTER_SVG, preview: Path | None = None) -> None:
     view_size, shapes = extract_shapes(svg_path)
     images = [(size, encode_png(size, render_rgba(view_size, shapes, size))) for size in ICO_SIZES]
     WINDOWS_ICO.parent.mkdir(parents=True, exist_ok=True)
     WINDOWS_ICO.write_bytes(encode_ico(images))
     write_android_drawables(shapes)
+    write_android_mipmaps(view_size, shapes)
     if preview is not None:
         preview.parent.mkdir(parents=True, exist_ok=True)
         preview.write_bytes(images[-1][1])

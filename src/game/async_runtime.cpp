@@ -2,6 +2,7 @@
 
 #include "kernel.hpp"
 #include "psprecomp/runtime.hpp"
+#include "save_summary.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -16,9 +17,13 @@ namespace {
 
 constexpr std::uint32_t kRamStart = 0x08800000u;
 constexpr std::uint32_t kRamEnd = 0x09FF0000u;
+constexpr std::uint32_t kHealthOffset = 0x188u;
 constexpr std::uint32_t kCreaturePosOffset = 0x1E0u;
+constexpr std::uint32_t kPlayerMaxHealthOffset = 0x8DAu;
 constexpr std::uint32_t kPlayerDeadOffset = 0x95Du;
 constexpr std::uint32_t kGameSceneLevelEndOffset = 0xE8u;
+constexpr std::uint32_t kAmmoGuns = 23u;
+constexpr std::uint32_t kAmmoParamStride = 0x14u;
 
 bool valid_ptr(std::uint32_t ptr) {
     return ptr >= kRamStart && ptr < kRamEnd && (ptr & 3u) == 0u;
@@ -26,6 +31,10 @@ bool valid_ptr(std::uint32_t ptr) {
 
 float load_f32(const psprecomp::GuestMemory& mem, std::uint32_t addr) {
     return std::bit_cast<float>(mem.load32(addr));
+}
+
+void store_f32(psprecomp::GuestMemory& mem, std::uint32_t addr, float v) {
+    mem.store32(addr, std::bit_cast<std::uint32_t>(v));
 }
 
 std::int64_t now_unix_sec() {
@@ -54,12 +63,13 @@ void hook_rlv_set_rand_seed(psprecomp::Runtime& rt, psprecomp::AllegrexContext& 
 
 }  // namespace
 
-AsyncRuntime::AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr)
+AsyncRuntime::AsyncRuntime(GameTitle title, const std::filesystem::path& memstick, const Addresses& addr,
+                           std::string preferred_nick)
     : title_(title),
       sidecar_path_(memstick / "PSP" / "SAVEDATA" / "CODED_ASYNC.JSON"),
       addr_(addr) {
     g_active_async = this;
-    load_sidecar();
+    load_sidecar(memstick, preferred_nick);
     if (state_.online_enabled()) {
         request_cycle_if_due(true);
     }
@@ -69,7 +79,7 @@ AsyncRuntime::~AsyncRuntime() {
     if (g_active_async == this) g_active_async = nullptr;
 }
 
-void AsyncRuntime::load_sidecar() {
+void AsyncRuntime::load_sidecar(const std::filesystem::path& memstick, const std::string& preferred_nick) {
     AsyncSidecar sc;
     bool loaded = false;
     if (std::filesystem::is_regular_file(sidecar_path_)) {
@@ -83,6 +93,21 @@ void AsyncRuntime::load_sidecar() {
         const auto steady = static_cast<std::uint64_t>(
             std::chrono::steady_clock::now().time_since_epoch().count());
         sc.agent_id = generate_agent_id(static_cast<std::uint64_t>(now), steady ^ reinterpret_cast<std::uintptr_t>(this));
+    }
+    const std::string clean_pref = preferred_nick.empty() ? std::string{} : sanitize_agent_name(preferred_nick);
+    if (!clean_pref.empty() && clean_pref != "AGENT") {
+        sc.agent_name = clean_pref;
+    } else if (sc.agent_name.empty() || sc.agent_name == "AGENT" || sc.agent_name.rfind("AGENT-", 0) == 0) {
+        // Fall back to the player's own Coded Arms save profile name when customized.
+        const auto saves = read_save_summary(memstick);
+        for (const auto& slot : saves.slots) {
+            const std::string candidate = sanitize_agent_name(slot.player_name);
+            if (!candidate.empty() && candidate != "AGENT" && candidate != "NewData" &&
+                candidate.rfind("Slot ", 0) != 0) {
+                sc.agent_name = candidate;
+                break;
+            }
+        }
     }
     state_.init(std::move(sc), now);
     last_month_tick_sec_ = now;
@@ -202,6 +227,9 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, std::uint8_t& 
     const std::uint32_t pressed = nav_buttons & ~prev_buttons_;
     prev_buttons_ = nav_buttons;
 
+    // Release any buttons the player has let go of since closing the ASYNC ONLINE screen.
+    swallow_until_release_ &= raw_buttons;
+
     // When the dedicated ASYNC ONLINE screen is open, intercept all buttons and stick cleanly.
     if (async_screen_open_) {
         analog_y = 128u;
@@ -222,9 +250,20 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, std::uint8_t& 
         } else if ((pressed & (pspweb::pad::kCircle | pspweb::pad::kTriangle | pspweb::pad::kSelect)) != 0u) {
             async_screen_open_ = false;
             status_line_.clear();
+            // Swallow held Circle/Triangle/Select until physically released + short cooldown
+            // so the Main Menu underneath NEVER jumps back to "Press Start".
+            swallow_until_release_ |= raw_buttons | pspweb::pad::kCircle | pspweb::pad::kTriangle | pspweb::pad::kSelect;
+            close_cooldown_frames_ = 10;
             ++overlay_revision_;
         }
         return 0u;
+    }
+
+    if (close_cooldown_frames_ > 0) {
+        --close_cooldown_frames_;
+        analog_y = 128u;
+        return raw_buttons & ~(swallow_until_release_ | pspweb::pad::kCircle | pspweb::pad::kTriangle |
+                               pspweb::pad::kSelect | pspweb::pad::kCross | pspweb::pad::kStart);
     }
 
     // Main Menu (Title Disp::GameSelect): native 3rd entry "ASYNC ONLINE" right below New Game / Load Game.
@@ -237,10 +276,10 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, std::uint8_t& 
                 memory.store32(addr_.g_title_game_select, 1u);
             }
         }
-        return raw_buttons;
+        return raw_buttons & ~swallow_until_release_;
     }
 
-    std::uint32_t filtered = raw_buttons;
+    std::uint32_t filtered = raw_buttons & ~swallow_until_release_;
     const bool has_cursor_addr = (addr_.g_title_game_select != 0u && memory.contains(addr_.g_title_game_select, 4u));
     const std::uint32_t cur_sel = has_cursor_addr ? memory.load32(addr_.g_title_game_select) : 0u;
 
@@ -297,7 +336,7 @@ std::uint32_t AsyncRuntime::filter_pad(std::uint32_t raw_buttons, std::uint8_t& 
     return filtered;
 }
 
-void AsyncRuntime::tick(const psprecomp::GuestMemory& memory, bool in_gameplay, bool in_movie) {
+void AsyncRuntime::tick(psprecomp::GuestMemory& memory, bool in_gameplay, bool in_movie) {
     std::lock_guard lock(mutex_);
 
     if (game_select_frames_ > 0) --game_select_frames_;
@@ -424,10 +463,11 @@ void AsyncRuntime::tick(const psprecomp::GuestMemory& memory, bool in_gameplay, 
 
     if (!in_gameplay || !state_.online_enabled()) return;
 
-    // 4. Proximity check against other agents' echoes (self strictly excluded).
+    // 4. Proximity check against other agents' echoes (self strictly excluded) + light reward (+10 HP or +AMMO).
     if (std::isfinite(px) && std::isfinite(py) && std::isfinite(pz)) {
         if (const auto hit = state_.check_proximity(px, py, pz, kDefaultEchoRadius)) {
-            show_intel(format_echo_intel(*hit), 4.5f);
+            const std::string reward = apply_echo_reward(memory, player);
+            show_intel(format_echo_intel(*hit, reward), 4.5f);
             save_sidecar();
         }
     }
@@ -518,6 +558,56 @@ void AsyncRuntime::read_equipped_weapon(const psprecomp::GuestMemory& memory, in
         out_id = std::clamp(static_cast<int>(id) - 1, 0, 255);
         out_level = std::clamp(static_cast<int>(ver) + 1, 1, 20);
     }
+}
+
+std::string AsyncRuntime::apply_echo_reward(psprecomp::GuestMemory& memory, std::uint32_t player) const {
+    // Balanced incentive on touching another agent's echo:
+    //   1) If wounded (HP < max HP): restore +10 HP (capped at max HP).
+    //   2) Else: refill 1 ammo pack for the equipped gun (or first owned gun below cap).
+    if (valid_ptr(player) && memory.contains(player, 0x960u)) {
+        const float hp = load_f32(memory, player + kHealthOffset);
+        const auto max_hp = static_cast<std::int16_t>(memory.load16(player + kPlayerMaxHealthOffset));
+        if (std::isfinite(hp) && hp > 0.0f && max_hp > 0 && hp + 0.5f < static_cast<float>(max_hp)) {
+            const float next_hp = std::min(static_cast<float>(max_hp), hp + 10.0f);
+            store_f32(memory, player + kHealthOffset, next_hp);
+            return "+10 HP";
+        }
+    }
+
+    if (addr_.g_ammo_param_table == 0u || addr_.g_ammo_reserve == 0u) return {};
+    const std::uint32_t table = memory.load32(addr_.g_ammo_param_table);
+    if (!valid_ptr(table) || !memory.contains(table, kAmmoGuns * kAmmoParamStride)) return {};
+    if (!memory.contains(addr_.g_ammo_reserve, kAmmoGuns * 4u)) return {};
+
+    auto try_refill_gun = [&](int gun) -> bool {
+        if (gun < 0 || gun >= static_cast<int>(kAmmoGuns)) return false;
+        const std::uint32_t row = table + static_cast<std::uint32_t>(gun) * kAmmoParamStride;
+        const auto max_ammo = static_cast<std::int16_t>(memory.load16(row + 8u));
+        const auto pack = static_cast<std::int16_t>(memory.load16(row + 0x0Eu));
+        if (max_ammo <= 0) return false;
+        const std::uint32_t slot = addr_.g_ammo_reserve + static_cast<std::uint32_t>(gun) * 4u;
+        const auto cur = static_cast<std::int32_t>(memory.load32(slot));
+        if (cur >= max_ammo) return false;
+        const int add = pack > 0 ? static_cast<int>(pack) : std::max(5, static_cast<int>(max_ammo) / 6);
+        const std::int32_t next = std::min<std::int32_t>(max_ammo, cur + add);
+        memory.store32(slot, static_cast<std::uint32_t>(next));
+        return true;
+    };
+
+    int eq_id = 0, eq_lv = 1;
+    read_equipped_weapon(memory, eq_id, eq_lv);
+    if (try_refill_gun(eq_id)) return "+AMMO";
+
+    // Equipped gun is full (or non-gun): try the first owned gun that needs ammo.
+    if (addr_.g_weapon_mgrs != 0u && memory.contains(addr_.g_weapon_mgrs, 52u * 3u)) {
+        for (std::size_t i = 0; i < 52u; ++i) {
+            const auto id = static_cast<std::int8_t>(memory.load8(addr_.g_weapon_mgrs + static_cast<std::uint32_t>(i * 3u)));
+            if (id >= 1 && id <= static_cast<int>(kAmmoGuns) && try_refill_gun(id - 1)) {
+                return "+AMMO";
+            }
+        }
+    }
+    return {};
 }
 
 void AsyncRuntime::show_intel(std::string text, float duration_sec) {

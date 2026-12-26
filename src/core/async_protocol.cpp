@@ -318,23 +318,37 @@ std::string weapon_display_name(int weapon_id) {
     return "Weapon #" + std::to_string(weapon_id);
 }
 
-std::string format_echo_intel(const AsyncEcho& echo) {
+std::string format_echo_intel(const AsyncEcho& echo, std::string_view reward_tag) {
     const std::string name = sanitize_agent_name(echo.agent_name);
     const std::string weap = weapon_display_name(echo.weapon_id);
+    std::string msg;
     switch (echo.kind) {
         case EchoKind::Death:
             if (echo.weapon_level > 0) {
-                return "ECHO: " + name + " fell here (" + weap + " Lv." + std::to_string(echo.weapon_level) + ")";
+                msg = "ECHO: " + name + " fell here (" + weap + " Lv." + std::to_string(echo.weapon_level) + ")";
+            } else {
+                msg = "ECHO: " + name + " fell here (" + weap + ")";
             }
-            return "ECHO: " + name + " fell here (" + weap + ")";
+            break;
         case EchoKind::WeaponFound:
-            return "DISCOVERY: " + name + " found " + weap + " here";
+            msg = "DISCOVERY: " + name + " found " + weap + " here";
+            break;
         case EchoKind::UpgradeFound:
-            return "DISCOVERY: " + name + " found Optiskill Upgrade here";
+            msg = "DISCOVERY: " + name + " found Optiskill Upgrade here";
+            break;
         case EchoKind::WeaponLevel:
-            return "MILESTONE: " + name + " reached " + weap + " Lv." + std::to_string(std::max(1, echo.weapon_level));
+            msg = "MILESTONE: " + name + " reached " + weap + " Lv." + std::to_string(std::max(1, echo.weapon_level));
+            break;
+        default:
+            msg = "ECHO: " + name;
+            break;
     }
-    return "ECHO: " + name;
+    if (!reward_tag.empty()) {
+        msg += " [";
+        msg += reward_tag;
+        msg += "]";
+    }
+    return msg;
 }
 
 std::string serialize_sidecar_json(const AsyncSidecar& sc) {
@@ -524,6 +538,9 @@ void AsyncSessionState::init(AsyncSidecar sidecar, std::int64_t now_unix_sec) {
         sidecar_.agent_id = generate_agent_id(static_cast<std::uint64_t>(now_unix_sec), 0xC0DED205ull);
     }
     sidecar_.agent_name = sanitize_agent_name(sidecar_.agent_name);
+    if (sidecar_.agent_name == "AGENT" && sidecar_.agent_id.size() >= 4u) {
+        sidecar_.agent_name = "AGENT-" + sidecar_.agent_id.substr(0, 4u);
+    }
     sync_month(now_unix_sec);
 }
 
