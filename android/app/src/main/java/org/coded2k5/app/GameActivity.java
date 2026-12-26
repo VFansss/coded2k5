@@ -40,7 +40,25 @@ public final class GameActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        return new String[]{"main"};
+        return new String[]{"SDL3", "main"};
+    }
+
+    @Override
+    protected String[] getArguments() {
+        var prefs = getSharedPreferences(org.hell2k.app.MemoryCardConfig.PREFS_NAME, MODE_PRIVATE);
+        boolean debugMode = prefs.getBoolean("debug_mode", false);
+        boolean is60 = prefs.getBoolean("fps60", true);
+        String discDirName = getIntent().getStringExtra(EXTRA_DISC_DIR);
+        if (discDirName == null || discDirName.isEmpty()) discDirName = "disc";
+        File disc = new File(getFilesDir(), discDirName);
+        File ms = new File(getFilesDir(), debugMode ? "ms0_debug" : "ms0");
+        //noinspection ResultOfMethodCallIgnored
+        ms.mkdirs();
+        return new String[]{
+                "--disc", disc.getAbsolutePath(),
+                "--data", ms.getAbsolutePath(),
+                "--fps", is60 ? "60" : "30"
+        };
     }
 
     @Override

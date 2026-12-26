@@ -38,14 +38,17 @@ GameTitle iso_title(const fs::path& iso) {
 
 bool has_coded_arms(const fs::path& folder) {
     std::error_code ignored;
-    return fs::is_regular_file(folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN", ignored) &&
+    if (!fs::is_regular_file(folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN", ignored)) return false;
+    return fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "Arc" / "MAIN.ARC", ignored) ||
+           fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "ARC" / "MAIN.ARC", ignored) ||
            fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "MAIN.ARC", ignored);
 }
 
 bool has_contagion(const fs::path& folder) {
     std::error_code ignored;
-    return fs::is_regular_file(folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN", ignored) &&
-           fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "LANGUAGE" / "ENGLISH.TBL", ignored);
+    if (!fs::is_regular_file(folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN", ignored)) return false;
+    return fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "LANGUAGE" / "ENGLISH.TBL", ignored) ||
+           fs::is_regular_file(folder / "PSP_GAME" / "USRDIR" / "AUTOEXEC.GM", ignored);
 }
 
 bool has_game(const fs::path& folder) {

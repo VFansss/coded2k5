@@ -382,6 +382,7 @@ int main(int argc, char** argv) {
     fs::path disc = opt.disc.empty() ? coded2k5::android::disc_path() : opt.disc;
     fs::path memstick = opt.data.empty() ? coded2k5::android::memstick_path() : opt.data;
     fs::path settings_file = memstick.parent_path() / "settings.ini";
+    std::cout << "[android] disc=" << disc.string() << " ms=" << memstick.string() << '\n';
 #else
     char* pref = SDL_GetPrefPath("coded2k5", "coded2k5");
     fs::path data_root = opt.data.empty() ? (pref ? from_utf8(pref) : fs::current_path() / "data") : opt.data;
@@ -466,6 +467,7 @@ int main(int argc, char** argv) {
             return 0;
         }
 #else
+        std::cerr << "[android] has_game failed for disc=" << disc.string() << '\n';
         SDL_Quit();
         return 0;
 #endif
