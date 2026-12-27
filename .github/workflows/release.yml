@@ -131,7 +131,7 @@ jobs:
           repo="${GITHUB_REPOSITORY#*/}"
           {
             printf '## Which file should I download?\n\n'
-            printf 'Choose the package for your device from **Assets**. The **Source code** archives are for building from source.\n\n'
+            printf 'Choose the package for your device from **Assets** (Linux and macOS native builds are planned for future releases). The **Source code** archives are for building from source.\n\n'
             for file in packages/coded2k5-*-windows-x64.zip; do
               printf -- '- **Windows (x64):** [%s](%s/%s). Extract it, start `coded2k5.exe` and drop your `.iso` on the window.\n' "${file##*/}" "$downloads" "${file##*/}"
             done
@@ -139,7 +139,8 @@ jobs:
               printf -- '- **Android (ARM64):** [%s](%s/%s). Install it and choose your `.iso` in the app.\n' "${file##*/}" "$downloads" "${file##*/}"
             done
             printf -- '- **Browser:** play on [GitHub Pages](https://%s.github.io/%s/), nothing to install.\n\n' "$owner" "$repo"
-            printf '**Legal notice:** these files contain no game data and no code translated from the game. You need your own legally obtained copy of *Coded Arms* (`ULES-00124`, Europe, or `ULUS-10019`, USA) as an `.iso` file.\n\n'
+            printf '**Highlights:** 2-in-1 runtime for *Coded Arms* (plus *Coded Arms: Contagion* as a lightly tested bonus), 60 FPS gameplay pacing, Direct 1:1 Smooth Aim, Monthly Asynchronous Multiplayer (shared procedural seeds & cross-player echoes), unified FPS touch controls, and E2EE Memory Card save sync.\n\n'
+            printf '**Legal notice:** these files contain no game data and no code translated from the game. You need your own legally obtained `.iso` copy of *Coded Arms* (`ULES-00124` Europe or `ULUS-10019` USA), and optionally *Coded Arms: Contagion* (`ULES-00718` Europe or `ULUS-10249` USA).\n\n'
           } > notes.md
 
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$RELEASE_TAG" --jq .body >> notes.md

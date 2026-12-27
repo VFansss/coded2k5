@@ -2,6 +2,8 @@
 
 All builds go through `build.py` (Python 3 standard library only, no WSL2, no Bash). Run `py build.py` on Windows or `python3 build.py` on macOS and Linux to open the interactive menu, or pass a command directly.
 
+Official release targets are **Windows (x64)**, **Web (GitHub Pages)**, and **Android (ARM64)**. Native **Linux** and **macOS** presets are present for local development and planned for future releases.
+
 ## Requirements
 
 - Python 3.11+
