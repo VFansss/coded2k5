@@ -1,4 +1,32 @@
-![coded2k5 banner](media/banner.svg)
+![coded2k5 — Cross-platform PSP runtime for Coded Arms and Contagion](media/banner.svg)
+
+[![Play in your browser](https://img.shields.io/badge/%E2%96%B6%20play-in%20your%20browser-19A868?style=for-the-badge)](https://vfansss.github.io/coded2k5/)
+[![Play on Windows](https://img.shields.io/badge/play-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/VFansss/coded2k5/releases)
+[![Play on Android](https://img.shields.io/badge/play-Android-3DDC84?style=for-the-badge&logo=android&logoColor=black)](https://github.com/VFansss/coded2k5/releases)
+![macOS & Linux incoming](https://img.shields.io/badge/macOS%20%26%20Linux-incoming-6E7681?style=for-the-badge)
+[![Build from source](https://img.shields.io/badge/build-from%20source-E6AB27?style=for-the-badge)](BUILDING.md)
+[![Touch controls](https://img.shields.io/badge/play-FPS%20touch%20%26%20aim-19A868?style=for-the-badge)](docs/TOUCH.md)
+[![Async Multiplayer](https://img.shields.io/badge/multiplayer-monthly%20async-0D5C3A?style=for-the-badge)](docs/ASYNC_MULTIPLAYER.md)
+[![Compatibility tracker](https://img.shields.io/badge/compatibility-tracker-0A2F1F?style=for-the-badge)](docs/COMPATIBILITY.md)
+
+[![CI](https://github.com/VFansss/coded2k5/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/VFansss/coded2k5/actions/workflows/ci.yml)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-19A868)](LICENSE)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
+![WebAssembly and WebGL 2](https://img.shields.io/badge/WebAssembly-WebGL%202-654FF0?logo=webassembly&logoColor=white)
+![Dynamic JIT: WASM and ARM64](https://img.shields.io/badge/dynamic%20JIT-WASM%20%7C%20ARM64-654FF0)
+![SDL3](https://img.shields.io/badge/SDL-3-1D4F91)
+![Platforms: Web, Windows, Android](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20Android-19A868)
+![Original assets: 0 bytes](https://img.shields.io/badge/original%20assets-0%20bytes-18A838)
+
+| Main Menu (`ASYNC ONLINE`) | Monthly Async Multiplayer |
+| :---: | :---: |
+| ![Coded Arms main menu with ASYNC ONLINE entry and 60 FPS ONLINE badge](media/screenshots/screenshot-1.png) | ![A.I.D.A. Async Online Network overlay showing monthly cycle, shared seed, and online toggle](media/screenshots/screenshot-2.png) |
+| Sector 01 — 3D Combat (60 FPS) | Sector 01 — Procedural Arena |
+| ![Coded Arms 3D combat with Assault_RFL muzzle flash, crosshair, and minimap](media/screenshots/screenshot-3.png) | ![Coded Arms 3D corridor with opt-keys, HUD, and minimap](media/screenshots/screenshot-4.png) |
+| Coded Arms: Contagion (Bonus) — Title | Coded Arms: Contagion (Bonus) — Mission 1 |
+| ![Coded Arms: Contagion title screen running in coded2k5](media/screenshots/screenshot-5.png) | ![Coded Arms: Contagion Mission 1 3D gameplay with volumetric lighting and wireframe minimap](media/screenshots/screenshot-6.png) |
+
+*Screenshots of **coded2k5** running with user-supplied copies of Coded Arms (`ULES-00124`) and Coded Arms: Contagion (`ULES-00718`).*
 
 # coded2k5
 
@@ -7,8 +35,6 @@
 It features **60 FPS gameplay pacing**, **direct 1:1 Smooth Aim**, **Monthly Asynchronous Multiplayer** (shared procedural seeds and cross-player echoes), **unified FPS touch controls**, **E2EE Memory Card save sync**, and a built-in **soundtrack player**.
 
 Zero bytes of copyrighted game data, assets, decryption keys, or translated game code are shipped in this repository or in any public release. Players supply their own legal PSP `.iso` image(s).
-
-![Coded Arms Title Screen running on coded2k5](media/screenshots/title.png)
 
 ## Highlights
 
