@@ -1,6 +1,5 @@
 # Backlog
 
 - Reverse-engineer Konami's `CODED.ARM` obfuscation/checksum block (`0x1AB4..`) to display collected weapons and cleared sectors directly in the Memory Card UI alongside `PARAM.SFO` progress.
-- Investigate the yellow floor/effect stripe rendering in *Coded Arms* Sector 01 (Base) under GLES/OpenGL.
-- Add Linux and macOS CI/release jobs once desktop targets are verified on those platforms.
-- Implement the asynchronous multiplayer server (weekly rotating seed pool + non-invasive Death-Echoes + `CODED_ASYNC.JSON` sidecar) described in `docs/ASYNC_MULTIPLAYER.md`.
+- Deep-test the full *Coded Arms: Contagion* campaign (currently included as a lightly tested bonus).
+- Add native Linux and macOS CI/release jobs in a future version once those desktop targets are verified end-to-end.

@@ -11,8 +11,8 @@ import java.util.Map;
 
 /**
  * Unified FPS touch overlay for Coded Arms on Android.
- * - Left thumbstick: analog movement
- * - Right half touch-drag: direct 1:1 Smooth Aim
+ * - Left thumbstick (bottom-left circle only): analog movement
+ * - Anywhere else outside stick and buttons: direct 1:1 Smooth Aim (free-look)
  * - FIRE button: supports aim-while-firing
  * - Auto-switches between FPS gameplay and menu pad
  * - Auto-hides when physical gamepad/controller buttons are used; tap screen to restore
@@ -247,18 +247,15 @@ public final class TouchOverlayView extends View {
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             float x = ev.getX(idx), y = ev.getY(idx);
             Btn hit = hitButton(x, y, w, h);
-            boolean inStickZone = gameplay
-                    ? (portrait ? (x < w * 0.46f && y >= h * 0.64f) : x < w * 0.42f)
-                    : isNearMenuStick(x, y, w, h);
             if (hit != null) {
                 pointerButtons.put(pid, hit);
                 if (hit.aimDrag && gameplay) aimPointers.put(pid, new float[]{x, y});
-            } else if (stickPointer == -1 && inStickZone) {
+            } else if (stickPointer == -1 && isInsideStick(x, y, w, h)) {
                 stickPointer = pid;
                 stickCx = activeStickCx(w, h);
                 stickCy = activeStickCy(w, h);
                 updateStick(x, y, w, h);
-            } else if (gameplay && (portrait ? (y < h * 0.64f || x >= w * 0.46f) : x >= w * 0.42f)) {
+            } else if (gameplay) {
                 aimPointers.put(pid, new float[]{x, y});
             }
         } else if (action == MotionEvent.ACTION_MOVE) {
@@ -308,7 +305,7 @@ public final class TouchOverlayView extends View {
         return null;
     }
 
-    private boolean isNearMenuStick(float x, float y, float w, float h) {
+    private boolean isInsideStick(float x, float y, float w, float h) {
         float dx = x - activeStickCx(w, h);
         float dy = y - activeStickCy(w, h);
         float r = activeStickRadius(w, h) + Look.dp(getContext(), 12f) * layoutScale(w, h);

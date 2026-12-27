@@ -38,7 +38,12 @@ target_compile_options(coded2k5_warnings INTERFACE
     $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>
     $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>)
 
-add_library(coded2k5_core STATIC src/core/version.cpp src/core/kss_player.cpp)
+add_library(coded2k5_core STATIC
+    src/core/version.cpp
+    src/core/kss_player.cpp
+    src/core/async_protocol.cpp
+    src/core/async_overlay.cpp
+)
 target_include_directories(coded2k5_core PUBLIC src/core)
 target_compile_definitions(coded2k5_core PRIVATE CODED2K5_VERSION="${CODED2K5_VERSION}")
 target_link_libraries(coded2k5_core PRIVATE coded2k5_warnings)
@@ -48,6 +53,7 @@ target_include_directories(coded2k5_jit PUBLIC src/jit)
 target_link_libraries(coded2k5_jit PUBLIC psprecomp_core PRIVATE coded2k5_warnings)
 
 add_library(coded2k5_game STATIC
+    src/game/async_runtime.cpp
     src/game/coded_arms.cpp
     src/game/contagion/contagion.cpp
     src/game/contagion/contagion_state.cpp
@@ -56,15 +62,16 @@ add_library(coded2k5_game STATIC
     src/game/session.cpp
 )
 target_include_directories(coded2k5_game PUBLIC src/game)
-target_link_libraries(coded2k5_game PUBLIC hell2k_host coded2k5_jit PRIVATE coded2k5_warnings)
+target_link_libraries(coded2k5_game PUBLIC hell2k_host coded2k5_jit coded2k5_core PRIVATE coded2k5_warnings)
 
 set(PORTAL_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/web-portal.json")
 file(READ "${PORTAL_FILE}" PORTAL)
 string(JSON CODED2K5_RELAY_URL GET "${PORTAL}" relayUrl)
+string(JSON CODED2K5_ASYNC_URL GET "${PORTAL}" asyncUrl)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PORTAL_FILE}")
 
 if(NOT EMSCRIPTEN)
-    set(APP_SOURCES src/app/main.cpp src/app/audio.cpp src/app/player_files.cpp
+    set(APP_SOURCES src/app/main.cpp src/app/async_http.cpp src/app/audio.cpp src/app/player_files.cpp
         src/app/screen.cpp src/app/settings.cpp src/app/system_movie_decoder.cpp)
     if(ANDROID)
         add_library(coded2k5 SHARED ${APP_SOURCES} src/app/android.cpp src/app/android_movie_decoder.cpp)
@@ -76,13 +83,15 @@ if(NOT EMSCRIPTEN)
     endif()
     target_include_directories(coded2k5 PRIVATE "${HELL2K_DIR}/src/platform")
     target_link_libraries(coded2k5 PRIVATE coded2k5_core coded2k5_game SDL3::SDL3 coded2k5_warnings)
-    target_compile_definitions(coded2k5 PRIVATE CODED2K5_RELAY_URL="${CODED2K5_RELAY_URL}")
+    target_compile_definitions(coded2k5 PRIVATE
+        CODED2K5_RELAY_URL="${CODED2K5_RELAY_URL}"
+        CODED2K5_ASYNC_URL="${CODED2K5_ASYNC_URL}")
     if(MINGW)
         target_link_options(coded2k5 PRIVATE -static)
     endif()
     if(WIN32)
         target_sources(coded2k5 PRIVATE packaging/windows/coded2k5.rc)
-        target_link_libraries(coded2k5 PRIVATE mfuuid ole32)
+        target_link_libraries(coded2k5 PRIVATE mfuuid ole32 winhttp)
         add_custom_command(TARGET coded2k5 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:coded2k5>")
     endif()
@@ -118,7 +127,7 @@ if(EMSCRIPTEN)
         -sINITIAL_MEMORY=335544320 -sSTACK_SIZE=8388608 -sPTHREAD_POOL_SIZE=1 -sDEFAULT_PTHREAD_STACK_SIZE=2097152
         -sOFFSCREENCANVAS_SUPPORT=1 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
         "-sEXPORTED_FUNCTIONS=_main,_malloc,_free"
-        -sALLOW_TABLE_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=UTF8ToString,wasmMemory,wasmTable)
+        -sALLOW_TABLE_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8,wasmMemory,wasmTable)
 endif()
 
 if(NOT EMSCRIPTEN AND NOT ANDROID)
@@ -136,6 +145,9 @@ if(CODED2K5_BUILD_TESTS)
     add_executable(coded2k5_tests tests/test_core.cpp)
     target_link_libraries(coded2k5_tests PRIVATE coded2k5_core coded2k5_warnings)
     add_test(NAME core COMMAND coded2k5_tests)
+    add_executable(coded2k5_async_tests tests/test_async_protocol.cpp)
+    target_link_libraries(coded2k5_async_tests PRIVATE coded2k5_core coded2k5_warnings)
+    add_test(NAME async_protocol COMMAND coded2k5_async_tests)
     add_executable(coded2k5_game_tests tests/test_game_state.cpp)
     target_link_libraries(coded2k5_game_tests PRIVATE coded2k5_game coded2k5_warnings)
     if(MINGW)

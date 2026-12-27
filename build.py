@@ -381,9 +381,9 @@ def signing_values() -> dict[str, str]:
     return {name.upper().replace(".", "_"): values[name] for name in names}
 
 
-def cmd_build_android(args: argparse.Namespace, kind: str = "debug") -> int:
-    abis = args.abis.split(",")
-    if not set(abis) <= set(ANDROID_ABIS):
+def _run_gradle_apk(abis: str, kind: str, extra_args: Sequence[str] = ()) -> Path:
+    abi_list = abis.split(",")
+    if not set(abi_list) <= set(ANDROID_ABIS):
         raise ToolError(f"--abis accepts {', '.join(ANDROID_ABIS)}")
     need_runtime()
     sdk = find_android_sdk()
@@ -395,19 +395,145 @@ def cmd_build_android(args: argparse.Namespace, kind: str = "debug") -> int:
     if made.exists():
         shutil.rmtree(made)
     run([str(project / ("gradlew.bat" if os.name == "nt" else "gradlew")), f"assemble{kind.capitalize()}",
-         f"-P{NAME}.abis={args.abis}"], cwd=project, env=env)
+         f"-P{NAME}.abis={abis}", *extra_args], cwd=project, env=env)
     apks = list(made.glob("*.apk"))
     if len(apks) != 1:
         raise ToolError(f"expected one APK in {made}, found {len(apks)}")
-    if publish_check.main([str(apks[0])]) != 0:
-        raise ToolError(f"{apks[0]} must not be published")
-    with zipfile.ZipFile(apks[0]) as z:
+    return apks[0]
+
+
+def cmd_build_android(args: argparse.Namespace, kind: str = "debug") -> int:
+    abis = args.abis.split(",")
+    apk = _run_gradle_apk(args.abis, kind)
+    if publish_check.main([str(apk)]) != 0:
+        raise ToolError(f"{apk} must not be published")
+    with zipfile.ZipFile(apk) as z:
         if "assets/LICENSE" not in z.namelist():
             raise ToolError("the licenses are missing from the APK")
-    variant = "debug" if kind == "debug" else "unsigned" if "unsigned" in apks[0].name else ""
+    variant = "debug" if kind == "debug" else "unsigned" if "unsigned" in apk.name else ""
     target = new_output(args.entry) / f"{package_name('android', '-'.join(ANDROID_ABIS[a] for a in abis), variant)}.apk"
-    shutil.copy2(apks[0], target)
+    shutil.copy2(apk, target)
     print(f"[build.py] Built {target}")
+    return 0
+
+
+# ---- private builds (require BOTH Coded Arms and Contagion ISOs, never published) ----------
+
+def find_iso(disc_ids: Sequence[str] = disc.SUPPORTED_DISC_IDS, label: str = "Coded Arms",
+             root: Path | None = None) -> Path:
+    search = root if root is not None else (ROOT / ".references")
+    if search.is_dir():
+        for path in sorted(search.rglob("*.iso")):
+            if disc.disc_id(path) in disc_ids:
+                return path
+    ids = "/".join(disc_ids)
+    raise ToolError(f"missing {label} ISO ({ids}) in {search}: put your own copy there")
+
+
+def find_both_isos(root: Path | None = None) -> tuple[Path, Path]:
+    """Locate BOTH Coded Arms and Coded Arms: Contagion ISOs; error if either is missing."""
+    search = root if root is not None else (ROOT / ".references")
+    ca1: Path | None = None
+    ca2: Path | None = None
+    if search.is_dir():
+        for path in sorted(search.rglob("*.iso")):
+            did = disc.disc_id(path)
+            if ca1 is None and did in disc.SUPPORTED_DISC_IDS:
+                ca1 = path
+            elif ca2 is None and did in disc.CONTAGION_DISC_IDS:
+                ca2 = path
+    missing = []
+    if ca1 is None:
+        missing.append(f"Coded Arms ({'/'.join(disc.SUPPORTED_DISC_IDS)})")
+    if ca2 is None:
+        missing.append(f"Coded Arms: Contagion ({'/'.join(disc.CONTAGION_DISC_IDS)})")
+    if missing:
+        raise ToolError(
+            f"private builds require BOTH ISOs in {search}; missing: {', '.join(missing)}"
+        )
+    assert ca1 is not None and ca2 is not None
+    return ca1, ca2
+
+
+def _extract_if_needed(iso: Path, folder: Path) -> Path:
+    boot = folder / "PSP_GAME" / "SYSDIR" / "BOOT.BIN"
+    if not boot.is_file():
+        if folder.exists():
+            shutil.rmtree(folder)
+        print(f"[build.py] Extracted {disc.extract(iso, folder)} files from {iso.name} into {folder}")
+    return folder
+
+
+def need_both_discs(root: Path | None = None) -> tuple[Path, Path]:
+    """Validate both ISOs exist and ensure work/disc + work/disc_contagion are extracted."""
+    ca1_iso, ca2_iso = find_both_isos(root)
+    return (
+        _extract_if_needed(ca1_iso, WORK_DIR / "disc"),
+        _extract_if_needed(ca2_iso, WORK_DIR / "disc_contagion"),
+    )
+
+
+def _copy_disc(src: Path, dst: Path) -> None:
+    src_boot = src / "PSP_GAME" / "SYSDIR" / "BOOT.BIN"
+    dst_boot = dst / "PSP_GAME" / "SYSDIR" / "BOOT.BIN"
+    if dst_boot.is_file() and src_boot.is_file() and dst_boot.stat().st_size == src_boot.stat().st_size:
+        return
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst)
+
+
+def cmd_build_native_private(args: argparse.Namespace) -> int:
+    """Native desktop build with BOTH Coded Arms and Contagion discs bundled beside the executable."""
+    ca1_disc, ca2_disc = need_both_discs()
+    built = build_preset("native", args.jobs)
+    output = new_output(args.entry)
+    folder = output / NAME
+    run([tool("cmake"), "--install", str(built), "--prefix", str(folder)])
+    shutil.copytree(ca1_disc, folder / "disc")
+    shutil.copytree(ca2_disc, folder / "disc_contagion")
+    print(f"[build.py] {PRIVATE_MARK} Built {folder}")
+    return 0
+
+
+def cmd_build_web_private(args: argparse.Namespace) -> int:
+    """Web portal in private/web-private/ with BOTH ISOs bundled for HTTP Range streaming."""
+    ca1_iso, ca2_iso = find_both_isos()
+    built = build_preset("web", args.jobs, target="coded2k5_web")
+    folder = new_output(args.entry)
+    stage_page(folder)
+    for path in (built / "coded2k5.js", built / "coded2k5.wasm", ROOT / "LICENSE", ROOT / "THIRD_PARTY_LICENSES.md"):
+        shutil.copy2(path, folder)
+    shutil.copy2(HELL2K_DIR / "THIRD_PARTY_LICENSES.md", folder / "THIRD_PARTY_LICENSES-hell2k.md")
+    bundled = folder / "bundled"
+    bundled.mkdir(parents=True, exist_ok=True)
+    ca1_dst = bundled / "coded-arms.iso"
+    ca2_dst = bundled / "contagion.iso"
+    shutil.copy2(ca1_iso, ca1_dst)
+    shutil.copy2(ca2_iso, ca2_dst)
+    manifest = {
+        "ca1": {"url": "bundled/coded-arms.iso", "name": ca1_iso.name, "size": ca1_dst.stat().st_size, "discId": disc.disc_id(ca1_iso)},
+        "ca2": {"url": "bundled/contagion.iso", "name": ca2_iso.name, "size": ca2_dst.stat().st_size, "discId": disc.disc_id(ca2_iso)},
+    }
+    (folder / "bundled-isos.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"[build.py] {PRIVATE_MARK} Built {folder}")
+    return 0
+
+
+def cmd_build_android_private(args: argparse.Namespace) -> int:
+    """Android APK with BOTH Coded Arms and Contagion discs bundled inside APK assets."""
+    ca1_disc, ca2_disc = need_both_discs()
+    assets = WORK_DIR / "android_bundled_assets"
+    _copy_disc(ca1_disc, assets / "bundled_disc")
+    _copy_disc(ca2_disc, assets / "bundled_disc_contagion")
+    has_key = f"{NAME.upper()}_ANDROID_KEYSTORE_PATH" in os.environ or SIGNING_FILE.is_file()
+    kind = "release" if has_key else "debug"
+    abis = args.abis.split(",")
+    apk = _run_gradle_apk(args.abis, kind, extra_args=[f"-P{NAME}.bundleAssetsDir={assets.as_posix()}"])
+    variant = "debug" if kind == "debug" else ""
+    target = new_output(args.entry) / f"DO-NOT-REDISTRIBUTE-{package_name('android', '-'.join(ANDROID_ABIS[a] for a in abis), variant)}.apk"
+    shutil.copy2(apk, target)
+    print(f"[build.py] {PRIVATE_MARK} Built {target}")
     return 0
 
 
@@ -436,21 +562,16 @@ def cmd_check_web(args: argparse.Namespace) -> int:
 
 # ---- run -----------------------------------------------------------------------------------
 
-def cmd_run_native(args: argparse.Namespace) -> int:
-    program = DIST_DIR / SYSTEM / NAME / (f"{NAME}.exe" if os.name == "nt" else NAME)
+def cmd_run_native(args: argparse.Namespace, private: bool = False) -> int:
+    base = (PRIVATE_DIR / f"{SYSTEM}-private") if private else (DIST_DIR / SYSTEM)
+    program = base / NAME / (f"{NAME}.exe" if os.name == "nt" else NAME)
     if not program.is_file():
-        raise ToolError(f"no {SYSTEMS[SYSTEM]} build yet: use 'build.py chain build-run-{SYSTEM}'")
+        hint = f"build {SYSTEM}-private" if private else f"chain build-run-{SYSTEM}"
+        raise ToolError(f"no {SYSTEMS[SYSTEM]} build yet: use 'build.py {hint}'")
     made = datetime.datetime.fromtimestamp(program.stat().st_mtime)
     print(f"[build.py] Starting the build of {made:%Y-%m-%d %H:%M}")
-    run([str(program), *args.args])
+    run([str(program), *args.args], cwd=program.parent if private else None)
     return 0
-
-
-def find_iso() -> Path:
-    for path in sorted((ROOT / ".references").rglob("*.iso")):
-        if disc.disc_id(path) in disc.SUPPORTED_DISC_IDS:
-            return path
-    raise ToolError(f"no ISO of {disc.DISC_ID} in .references/: put your own copy there")
 
 
 def cmd_run_headless(args: argparse.Namespace, web: bool = False) -> int:
@@ -596,6 +717,16 @@ def cmd_info(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check_server(_args: argparse.Namespace) -> int:
+    run([tool("bun"), "test"], cwd=ROOT / "server")
+    return 0
+
+
+def cmd_run_server(_args: argparse.Namespace) -> int:
+    run([tool("bun"), "src/bun/main.ts"], cwd=ROOT / "server")
+    return 0
+
+
 def cmd_icons(_args: argparse.Namespace) -> int:
     import icons
     return icons.main([])
@@ -615,8 +746,8 @@ def program_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("args", nargs="*", help="Passed to the program; put -- before options")
 
 
-def web_options(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--dir", default=str(DIST_DIR / "web"))
+def web_options(p: argparse.ArgumentParser, default_dir: Path = DIST_DIR / "web") -> None:
+    p.add_argument("--dir", default=str(default_dir))
     p.add_argument("--port", type=int, default=SERVE_PORT)
     p.add_argument("--lan", action="store_true", help="Let other devices on the network connect")
 
@@ -651,12 +782,12 @@ class Command:
 
 
 def per_system(name: str, label: str, func: Callable | None = None, options: Callable | None = None,
-               chain: tuple[str, ...] = ()) -> list[Command]:
+               chain: tuple[str, ...] = (), private: bool = False) -> list[Command]:
     result = []
     for system, title in SYSTEMS.items():
         target = f"{title} {MACHINE.replace('arm', 'ARM')}" if system == SYSTEM else title
         result.append(Command(name.format(system), label.format(target), func, options,
-                              tuple(step.format(system) for step in chain), systems=(system,)))
+                              tuple(step.format(system) for step in chain), private=private, systems=(system,)))
     return result
 
 
@@ -665,16 +796,24 @@ COMMANDS: dict[str, list[Command]] = {
         *per_system("{}", "{}", cmd_build_native, jobs_option),
         *per_system("{}-debug", "{} + debug",
                     functools.partial(cmd_build_native, preset="native-debug"), jobs_option),
+        *per_system("{}-private", "{} + both games", cmd_build_native_private, jobs_option, private=True),
         Command("web", "Web", cmd_build_web, jobs_option),
+        Command("web-private", "Web + both games", cmd_build_web_private, jobs_option, private=True),
         Command("android", "Android", functools.partial(cmd_build_android, kind="release"), abis_option),
         Command("android-debug", "Android + debug", cmd_build_android, abis_option),
+        Command("android-private", "Android + both games", cmd_build_android_private, abis_option, private=True),
     ],
     "run": [
         *per_system("{}", "{}", cmd_run_native, program_args),
+        *per_system("{}-private", "{} + both games",
+                    functools.partial(cmd_run_native, private=True), program_args, private=True),
         Command("headless", "Headless boot of your own copy", cmd_run_headless, program_args),
         Command("headless-web", "Headless boot in WebAssembly (Node)",
                 functools.partial(cmd_run_headless, web=True), program_args),
         Command("web", "Web", cmd_run_web, web_options),
+        Command("web-private", "Web + both games", cmd_run_web,
+                functools.partial(web_options, default_dir=PRIVATE_DIR / "web-private"), private=True),
+        Command("server", "Async multiplayer server (Bun)", cmd_run_server),
     ],
     "install": [
         Command("tools", "Find missing tools", cmd_install_tools),
@@ -684,6 +823,7 @@ COMMANDS: dict[str, list[Command]] = {
         Command("python", "Python tests", cmd_python_tests),
         Command("cpp", "C++ tests", cmd_cpp_tests, jobs_option),
         Command("web", "WebAssembly translator (Node)", cmd_check_web, jobs_option),
+        Command("server", "Async multiplayer server tests (Bun)", cmd_check_server),
     ],
     "project": [
         Command("info", "Info", cmd_info),

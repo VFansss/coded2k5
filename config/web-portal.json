@@ -7,6 +7,7 @@
   "donationUrl": "https://paypal.me/VFansss",
   "theme": "cyber",
   "relayUrl": "https://relay-save-now.sss-net.workers.dev/v1/games/coded2k5",
+  "asyncUrl": "https://coded2k5-async.sss-net.workers.dev",
   "nativeDownloads": true,
   "firefoxNotice": true,
   "mobileNotice": true

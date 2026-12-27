@@ -61,8 +61,8 @@ Stage identifiers referenced by `SaveData_BuildDetailText`:
 
 ## Memory Card summary & E2EE Sync
 
-- The Memory Card UI (Web, Windows, Android) inspects all 5 slots (`ULES00124000`–`004` / `ULUS10019000`–`004`), parses `PARAM.SFO` (`SAVEDATA_TITLE` and `SAVEDATA_DETAIL`) plus `CODED.ARM` byte length, and displays each occupied slot's profile name, current sector/stage/level, decoded files count, and jack-in time.
-- Cross-device E2EE save sync uses `relay-save-now` (`https://relay-save-now.sss-net.workers.dev/v1/games/coded2k5`) with unique encryption labels (`coded2k5-mc-*`) and transfers the slot files (`CODED.ARM` and `PARAM.SFO`) compressed and end-to-end encrypted.
+- The Memory Card UI and E2EE Sync (Web, Windows, Android) inspect occupied slots (`ULES00124000`–`004` / `ULUS10019000`–`004` and Contagion `ULES00718*` / `ULUS10249*`), normalize fullwidth ASCII characters (`U+FF01`–`U+FF5E`, `U+3000`) from `PARAM.SFO`, parse `SAVEDATA_TITLE` and `SAVEDATA_DETAIL` across all supported languages (En/Fr/De/Es/It) plus Contagion's `PROFILE.SAV` Lua table (`player_name`, `missions_available`, `video_list`), and display both local and remote progress with `+/-` playtime, files-decoded, sector, and mission deltas.
+- Cross-device E2EE save sync uses `relay-save-now` (`https://relay-save-now.sss-net.workers.dev/v1/games/coded2k5`) with unique encryption labels (`coded2k5-mc-*`), transfers companion `PARAM.SFO` alongside `CODED.ARM` / `PROFILE.SAV` (with `.bak` backups for both), and guards against overwriting one game with the other.
 - After importing or receiving a save while the game is running, the session restarts so the game reloads the updated Memory Stick data instead of overwriting it from RAM.
 
 ## Coded Arms: Contagion (`PROFILE.SAV`)
@@ -82,3 +82,20 @@ ms0:/PSP/SAVEDATA/
 - `PARAM.SFO` populates `TITLE = "Coded Arms® Contagion"`, `SAVEDATA_TITLE = <profile name>`, `SAVEDATA_DETAIL = "Profile"`, `SAVEDATA_DIRECTORY = "ULES00718PROFILE.P00"`.
 - `PROFILE.SAV` begins with a 32-bit little-endian size (`0x00020000`) followed by a tagged serialized key/value table (`t` = table, `n` = float32, `s` = length-prefixed string) containing `missions_available`, `player_name`, `video_list`, and `multiplayer`.
 - Both `web/saves.js` and the E2EE Memory Card Sync recognize `ULES00718*` and `ULUS10249*` directories alongside Coded Arms 1 slots.
+
+## Asynchronous Multiplayer Sidecar (`CODED_ASYNC.JSON`)
+
+To keep native PSP save files (`CODED.ARM`, `PROFILE.SAV`) 100% authentic and compatible with real PSP hardware and PPSSPP, all asynchronous multiplayer state is stored in a separate JSON sidecar:
+
+```text
+ms0:/PSP/SAVEDATA/CODED_ASYNC.JSON
+```
+
+Fields:
+- `version`: schema version (`1`).
+- `agentId`: anonymous 16-character Crockford Base32 identifier generated locally (used for server & client self-exclusion so you never see your own echoes).
+- `agentName`: sanitized display handle (up to 16 ASCII characters), automatically synced from the player's active *Coded Arms* in-game profile (`g_gameOptions + 0x1C2` / `PARAM.SFO`), falling back to `"AGENT-XXXX"` before a profile name is created.
+- `onlineEnabled`: whether Monthly Async Multiplayer is enabled (`true` / `false`, toggleable only in the Main Menu's **ASYNC ONLINE** screen before loading a save).
+- `monthId`: active UTC monthly cycle (`YYYY-MM`, automatically resets rotation slots on rollover).
+- `campaignSlot` (`0..9`) / `infinitySlot` (`0..4`): player's current monthly seed rotation slot (increments on death).
+- `echoesSeen`, `echoesAvenged`, `echoesShared`: cumulative personal async telemetry displayed in the Memory Card UI and preserved in ZIP backups.

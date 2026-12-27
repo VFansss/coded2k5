@@ -10,8 +10,8 @@
 ## Gameplay Layout (FPS Mode)
 Inspired by modern mobile FPS layouts (CoD Mobile / Quad Touch):
 
-- **Left thumbstick (bottom-left):** Analog movement and strafing.
-- **Right screen half (touch-drag):** Direct 1:1 Smooth Aim (updates player yaw and pitch directly every 60 Hz frame, scaled by zoom factor when the visor is active).
+- **Left thumbstick (bottom-left circle only):** Analog movement and strafing. Movement only activates when touching inside the bottom-left stick area (plus a small thumb margin); once grabbed, the finger stays locked to movement until released.
+- **Free-look anywhere else (touch-drag):** Touching and dragging anywhere outside the left stick area and action buttons (including the upper/mid left side of the screen) controls direct 1:1 Smooth Aim (updates player yaw and pitch every 60 Hz frame, scaled by zoom factor when the visor is active). This lets players look with the left thumb while firing or jumping with the right.
 - **FIRE (large right-lower button):** Fires the equipped weapon (`R`) and supports **aim-while-firing** (dragging your thumb while holding FIRE continues aiming smoothly).
 - **JUMP (`L`), W+ (`D-Pad Right`), ZOOM (`D-Pad Up`), RELOAD (`D-Pad Down`):** Arranged in an ergonomic radial arc around `FIRE` for quick thumb reach.
 - **W- (`D-Pad Left`):** Placed near the left thumbstick so weapon cycling works smoothly with two thumbs.

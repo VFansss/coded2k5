@@ -1,11 +1,17 @@
+#include "async_runtime.hpp"
 #include "coded_arms.hpp"
 #include "game_state.hpp"
 
+#include "ge.hpp"
 #include "psprecomp/runtime.hpp"
 
+#include <array>
 #include <bit>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
 #include <iostream>
+#include <vector>
 
 int main() {
     psprecomp::GuestMemory mem;
@@ -167,6 +173,185 @@ int main() {
         coded2k5::psp_language_from_code("") != 1u) {
         std::cerr << "psp_language_from_code failed\n";
         return 1;
+    }
+
+    // AsyncRuntime auto-syncs player echo nickname directly from g_gameOptions + 0x1C2 in Guest RAM.
+    {
+        const auto tmp_ms = std::filesystem::temp_directory_path() / "coded2k5_profile_nick_test";
+        std::error_code ec;
+        std::filesystem::remove_all(tmp_ms, ec);
+
+        coded2k5::AsyncRuntime async(coded2k5::GameTitle::CodedArms, tmp_ms, addr);
+        const std::string initial_nick = async.state().sidecar().agent_name;
+        if (initial_nick.rfind("AGENT-", 0) != 0) {
+            std::cerr << "expected default AGENT-XXXX before profile entry, got: " << initial_nick << '\n';
+            return 1;
+        }
+
+        // Write placeholder "NewData" -> must be ignored.
+        const std::uint32_t name_va = addr.g_game_options + 0x1C2u;
+        const char placeholder[] = "NewData";
+        for (std::size_t i = 0; i < sizeof(placeholder); ++i) {
+            mem.store8(name_va + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>(placeholder[i]));
+        }
+        for (int f = 0; f < 35; ++f) async.tick(mem, false, false);
+        if (async.state().sidecar().agent_name != initial_nick) {
+            std::cerr << "NewData placeholder should not overwrite agent_name\n";
+            return 1;
+        }
+
+        // Write real in-game profile name -> must be adopted automatically and persisted to CODED_ASYNC.JSON.
+        const char profile[] = "VFansss";
+        for (std::size_t i = 0; i < sizeof(profile); ++i) {
+            mem.store8(name_va + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>(profile[i]));
+        }
+        for (int f = 0; f < 35; ++f) async.tick(mem, false, false);
+        if (async.state().sidecar().agent_name != "VFansss") {
+            std::cerr << "expected RAM profile name VFansss, got: " << async.state().sidecar().agent_name << '\n';
+            return 1;
+        }
+
+        // Verify persisted sidecar reloads the adopted profile name on next boot.
+        coded2k5::AsyncRuntime async_reload(coded2k5::GameTitle::CodedArms, tmp_ms, addr);
+        if (async_reload.state().sidecar().agent_name != "VFansss") {
+            std::cerr << "persisted profile name did not survive reload\n";
+            return 1;
+        }
+        std::filesystem::remove_all(tmp_ms, ec);
+    }
+
+    // Regression test for coplanar rotated Bezier floor/lava overlays (Coded Arms Sector 01: Base).
+    // Two identical coplanar 4x4 div=13x13 Bezier patches (rotated 180 deg and 90 deg) crossing
+    // close to the camera with reversed-Z GU_GEQUAL must never leak pixels of the bottom layer.
+    {
+        auto ge_cmd = [](std::uint32_t op, std::uint32_t data) { return (op << 24u) | (data & 0x00FFFFFFu); };
+        auto ge_f = [&](std::uint32_t op, float v) {
+            return ge_cmd(op, std::bit_cast<std::uint32_t>(v) >> 8u);
+        };
+        auto check_coplanar_rotation = [&](bool rotate_90) -> bool {
+            psprecomp::GuestMemory gmem;
+            pspweb::Ge ge(gmem);
+
+            // Clear framebuffer (0x04000000) and depth buffer (0x04088000) to 0.
+            std::uint8_t* vram = gmem.raw_pointer(0x04000000u, 0x120000u);
+            if (!vram) return false;
+            std::memset(vram, 0, 0x120000u);
+
+            // Perspective camera looking down at floor y=0 with corners spanning w in [-12, +45].
+            const float world[12] = {1, 0, 0,  0, 1, 0,  0, 0, 1,  0, 0, 0};
+            const float view[12] = {
+                0.8660254f, -0.25f, -0.4330127f,
+                0.0f,        0.8660254f, -0.5f,
+                0.5f,        0.4330127f, 0.75f,
+                -4.0f,      -10.0f,     -22.0f,
+            };
+            const float proj[16] = {
+                1.2f, 0, 0, 0,
+                0, 2.1f, 0, 0,
+                0, 0, -1.02f, -1.0f,
+                0, 0, -2.02f, 0,
+            };
+
+            struct P { float x, y, z; };
+            const P c00{-20.0f, 0.0f, -18.0f};
+            const P c10{ 20.0f, 0.0f, -18.0f};
+            const P c01{-20.0f, 0.0f,  22.0f};
+            const P c11{ 20.0f, 0.0f,  22.0f};
+
+            auto write_patch = [&](std::uint32_t va, std::uint32_t rgba, P p00, P p10, P p01, P p11) {
+                const P grid4[16] = {
+                    p00, p00, p10, p10,
+                    p00, p00, p10, p10,
+                    p01, p01, p11, p11,
+                    p01, p01, p11, p11,
+                };
+                for (std::uint32_t i = 0; i < 16u; ++i) {
+                    const std::uint32_t at = va + i * 16u;
+                    gmem.store32(at + 0u, rgba);
+                    gmem.store32(at + 4u, std::bit_cast<std::uint32_t>(grid4[i].x));
+                    gmem.store32(at + 8u, std::bit_cast<std::uint32_t>(grid4[i].y));
+                    gmem.store32(at + 12u, std::bit_cast<std::uint32_t>(grid4[i].z));
+                }
+            };
+
+            constexpr std::uint32_t kLavaVa = 0x08A00000u;
+            constexpr std::uint32_t kFloorVa = 0x08A00200u;
+            constexpr std::uint32_t kListVa = 0x08A01000u;
+            constexpr std::uint32_t kYellow = 0xFF00FFFFu;  // ABGR yellow (lava)
+            constexpr std::uint32_t kBrown = 0xFF204080u;   // ABGR brown (floor)
+
+            write_patch(kLavaVa, kYellow, c00, c10, c01, c11);
+            if (rotate_90) {
+                write_patch(kFloorVa, kBrown, c01, c00, c11, c10);  // 90 deg rotated
+            } else {
+                write_patch(kFloorVa, kBrown, c11, c01, c10, c00);  // 180 deg rotated
+            }
+
+            std::vector<std::uint32_t> dl;
+            dl.push_back(ge_cmd(0x9Cu, 0x000000u));  // FBP = 0x04000000
+            dl.push_back(ge_cmd(0x9Du, 512u));       // FBW = 512
+            dl.push_back(ge_cmd(0x9Eu, 0x088000u));  // ZBP = 0x04088000
+            dl.push_back(ge_cmd(0x9Fu, 512u));       // ZBW = 512
+            dl.push_back(ge_cmd(0xD2u, 3u));         // PSM = 8888
+            dl.push_back(ge_cmd(0xD4u, 0u));         // SCISSOR1 = (0,0)
+            dl.push_back(ge_cmd(0xD5u, (271u << 10u) | 479u));
+            dl.push_back(ge_cmd(0x4Cu, 0u));         // OFFSETX
+            dl.push_back(ge_cmd(0x4Du, 0u));         // OFFSETY
+            dl.push_back(ge_f(0x42u, 240.0f));       // XSCALE
+            dl.push_back(ge_f(0x43u, -136.0f));      // YSCALE
+            dl.push_back(ge_f(0x44u, -30495.0f));    // ZSCALE (Coded Arms reversed-Z)
+            dl.push_back(ge_f(0x45u, 240.0f));       // XPOS
+            dl.push_back(ge_f(0x46u, 136.0f));       // YPOS
+            dl.push_back(ge_f(0x47u, 30505.0f));     // ZPOS
+            dl.push_back(ge_cmd(0x50u, 1u));         // SHADE = smooth
+            dl.push_back(ge_cmd(0x1Cu, 1u));         // ZTE = on
+            dl.push_back(ge_cmd(0xDEu, 7u));         // ZTST = GU_GEQUAL
+            dl.push_back(ge_cmd(0xE7u, 0u));         // ZMSK = write enabled
+            dl.push_back(ge_cmd(0x1Eu, 0u));         // TEX = off
+            dl.push_back(ge_cmd(0x21u, 0u));         // BLEND = off
+            dl.push_back(ge_cmd(0x36u, (13u << 8u) | 13u));  // PSUB = 13x13
+            dl.push_back(ge_cmd(0x38u, 0u));         // PFACE = 0
+            dl.push_back(ge_cmd(0x3Au, 0u));
+            for (float f : world) dl.push_back(ge_f(0x3Bu, f));
+            dl.push_back(ge_cmd(0x3Cu, 0u));
+            for (float f : view) dl.push_back(ge_f(0x3Du, f));
+            dl.push_back(ge_cmd(0x3Eu, 0u));
+            for (float f : proj) dl.push_back(ge_f(0x3Fu, f));
+            dl.push_back(ge_cmd(0x12u, 0x00019Cu));  // VTYPE: color 8888 + float pos
+            dl.push_back(ge_cmd(0x10u, (kLavaVa >> 8u) & 0x0F0000u));
+            dl.push_back(ge_cmd(0x01u, kLavaVa & 0xFFFFFFu));
+            dl.push_back(ge_cmd(0x05u, (4u << 8u) | 4u));  // BEZIER 4x4 (lava)
+            dl.push_back(ge_cmd(0x10u, (kFloorVa >> 8u) & 0x0F0000u));
+            dl.push_back(ge_cmd(0x01u, kFloorVa & 0xFFFFFFu));
+            dl.push_back(ge_cmd(0x05u, (4u << 8u) | 4u));  // BEZIER 4x4 (coplanar floor)
+            dl.push_back(ge_cmd(0x0Fu, 0u));         // FINISH
+            dl.push_back(ge_cmd(0x0Cu, 0u));         // END
+
+            for (std::size_t i = 0; i < dl.size(); ++i) {
+                gmem.store32(kListVa + static_cast<std::uint32_t>(i * 4u), dl[i]);
+            }
+            ge.run_list(kListVa, 0u);
+
+            int yellow_leaks = 0;
+            int brown_pixels = 0;
+            for (int y = 0; y < 272; ++y) {
+                for (int x = 0; x < 480; ++x) {
+                    const std::uint32_t px = gmem.load32(0x04000000u + static_cast<std::uint32_t>((y * 512 + x) * 4));
+                    if (px == kYellow) ++yellow_leaks;
+                    else if (px == kBrown) ++brown_pixels;
+                }
+            }
+            if (brown_pixels < 10000 || yellow_leaks != 0) {
+                std::cerr << "coplanar bezier (" << (rotate_90 ? "90deg" : "180deg")
+                          << ") failed: brown=" << brown_pixels << " yellow_leaks=" << yellow_leaks << '\n';
+                return false;
+            }
+            return true;
+        };
+
+        if (!check_coplanar_rotation(false) || !check_coplanar_rotation(true)) {
+            return 1;
+        }
     }
 
     std::cout << "game_state tests passed\n";

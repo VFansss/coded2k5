@@ -39,6 +39,10 @@ struct Game {
     float pending_aim_dx = 0.0f;
     float pending_aim_dy = 0.0f;
     std::vector<std::uint8_t> picture;
+    std::vector<std::uint8_t> overlay_rgba;
+    std::vector<std::uint8_t> last_overlay_rgba;
+    bool overlay_active = false;
+    int overlay_tick = 0;
 };
 Game g;
 
@@ -65,6 +69,16 @@ void show_picture() {
     auto& worker = kernel.ge_worker();
     if (!g.picture.empty()) {
         kernel.read_framebuffer(g.picture.data());
+        if (g.overlay_active && g.last_overlay_rgba.size() == g.picture.size()) {
+            for (std::size_t i = 0; i < g.picture.size(); i += 4u) {
+                const int sa = g.last_overlay_rgba[i + 3u];
+                if (sa == 0) continue;
+                const int inv = 255 - sa;
+                g.picture[i + 0u] = static_cast<std::uint8_t>((g.last_overlay_rgba[i + 0u] * sa + g.picture[i + 0u] * inv) / 255);
+                g.picture[i + 1u] = static_cast<std::uint8_t>((g.last_overlay_rgba[i + 1u] * sa + g.picture[i + 1u] * inv) / 255);
+                g.picture[i + 2u] = static_cast<std::uint8_t>((g.last_overlay_rgba[i + 2u] * sa + g.picture[i + 2u] * inv) / 255);
+            }
+        }
         EM_ASM({ Module.onPicture(HEAPU8.subarray($0, $0 + $1)); }, g.picture.data(), g.picture.size());
         return;
     }
@@ -98,15 +112,50 @@ bool run_vblank() {
     g.session->set_pad(pad);
     const bool alive = g.session->frame(18.0);
     const double all = emscripten_get_now() - began;
+    const bool is_ca1 = g.session->title() == coded2k5::GameTitle::CodedArms;
+
+    // Pump non-blocking Async Multiplayer HTTP requests to JS fetch()
+    while (auto req = g.session->async().poll_http_request()) {
+        EM_ASM({
+            Module.onAsyncHttp?.($0, UTF8ToString($1), UTF8ToString($2), UTF8ToString($3));
+        }, static_cast<int>(req->id), req->method.c_str(), req->path.c_str(), req->body.c_str());
+    }
+
+    // Update 480x272 RGBA overlay (Main Menu ASYNC ONLINE entry, dedicated screen, Tactical Intel)
+    if (is_ca1 && (g.overlay_tick == 0 || g.session->async().is_screen_open())) {
+        const bool has_pixels = g.session->async().render_overlay(false, g.target_fps, g.overlay_rgba);
+        if (has_pixels) {
+            if (!g.overlay_active || g.overlay_rgba != g.last_overlay_rgba) {
+                g.last_overlay_rgba = g.overlay_rgba;
+                g.overlay_active = true;
+                if (g.picture.empty()) {
+                    kernel.ge_worker().post([copy = g.last_overlay_rgba] {
+                        if (g.drawing && g.renderer) g.renderer->set_top_banner(copy.data(), kWidth, kHeight);
+                    });
+                }
+            }
+        } else if (g.overlay_active) {
+            g.last_overlay_rgba.clear();
+            g.overlay_active = false;
+            if (g.picture.empty()) {
+                kernel.ge_worker().post([] {
+                    if (g.drawing && g.renderer) g.renderer->set_top_banner(nullptr, kWidth, kHeight);
+                });
+            }
+        }
+    }
+    g.overlay_tick = (g.overlay_tick + 1) % 6;
+
     if (g.picture.empty())
         kernel.ge_worker().post([] { if (g.drawing) g.renderer->next_frame(); });
 
     const double waited = kernel.ge_wait_ms();
     const double graphics = kernel.ge_worker().busy_ms();
     const double cpu = all - (waited - g.waited_ms);
-    EM_ASM({ Module.onVblank($0, $1, $2, $3, $4); },
+    EM_ASM({ Module.onVblank($0, $1, $2, $3, $4, $5); },
            cpu, graphics - g.graphics_ms, static_cast<int>(kernel.display().flips),
-           g.target_fps, g.session->in_gameplay() ? 1 : 0);
+           g.target_fps, g.session->in_gameplay() ? 1 : 0,
+           (is_ca1 && g.session->async().is_online()) ? 1 : 0);
     g.waited_ms = waited;
     g.graphics_ms = graphics;
     return alive;
@@ -193,6 +242,17 @@ EMSCRIPTEN_KEEPALIVE void coded_set_language(int lang) {
 }
 EMSCRIPTEN_KEEPALIVE int coded_in_gameplay() {
     return (g.session && g.session->in_gameplay()) ? 1 : 0;
+}
+EMSCRIPTEN_KEEPALIVE void coded_async_response(int id, int status, const char* body) {
+    if (g.session) {
+        g.session->async().deliver_http_response(static_cast<std::uint64_t>(id), status, body ? body : "");
+    }
+}
+EMSCRIPTEN_KEEPALIVE void coded_toggle_async_screen() {
+    if (g.session && g.session->title() == coded2k5::GameTitle::CodedArms) {
+        g.session->async().toggle_screen_hotkey();
+        g.overlay_tick = 0;
+    }
 }
 
 }  // extern "C"

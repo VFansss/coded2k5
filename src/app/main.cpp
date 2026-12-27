@@ -3,6 +3,7 @@
 #ifdef __ANDROID__
 #include "android.hpp"
 #endif
+#include "async_http.hpp"
 #include "audio.hpp"
 #include "coded_arms.hpp"
 #include "player_files.hpp"
@@ -387,6 +388,7 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_ANDROID_ALLOW_RECREATE_ACTIVITY, "1");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");  // force landscape even when phone is upright: without it SDL overrides the manifest
 #endif
     Options opt;
     if (!parse_args(argc, argv, opt)) {
@@ -410,6 +412,15 @@ int main(int argc, char** argv) {
     SDL_free(pref);
     fs::path disc_ca1 = data_root / "disc";
     fs::path disc_ca2 = data_root / "disc_contagion";
+    if (const char* base = SDL_GetBasePath()) {
+        const fs::path exe_dir = from_utf8(base);
+        if (!coded2k5::has_coded_arms(disc_ca1) && coded2k5::has_coded_arms(exe_dir / "disc")) {
+            disc_ca1 = exe_dir / "disc";
+        }
+        if (!coded2k5::has_contagion(disc_ca2) && coded2k5::has_contagion(exe_dir / "disc_contagion")) {
+            disc_ca2 = exe_dir / "disc_contagion";
+        }
+    }
     fs::path disc = opt.disc;
     fs::path memstick = data_root / "ms0";
     fs::path settings_file = data_root / "settings.ini";
@@ -555,9 +566,25 @@ int main(int argc, char** argv) {
         bool dbg_ammo = false;
         bool dbg_dev = false;
         int frame = 0;
+        int displayed_fps = settings.target_fps;
         auto next_vblank = Clock::now();
         auto fps_window = next_vblank;
         std::uint64_t fps_last_flips = session.kernel().display().flips;
+
+        std::vector<std::uint8_t> overlay_rgba;
+        std::vector<std::uint8_t> last_overlay_rgba;
+        bool overlay_active = false;
+        int overlay_tick = 0;
+
+#ifndef __ANDROID__
+        const char* env_async = std::getenv("CODED2K5_ASYNC_URL");
+        const std::string async_url = (env_async && env_async[0] != '\0') ? std::string(env_async) : std::string(CODED2K5_ASYNC_URL);
+        coded2k5::AsyncHttpClient async_http(
+            async_url,
+            [&session](std::uint64_t id, int status, std::string body) {
+                session.async().deliver_http_response(id, status, std::move(body));
+            });
+#endif
 
         const bool is_ca1 = session.title() == coded2k5::GameTitle::CodedArms;
         const std::string game_label = is_ca1 ? "Coded Arms" : "Coded Arms: Contagion";
@@ -579,6 +606,9 @@ int main(int argc, char** argv) {
                         settings.fullscreen = !settings.fullscreen;
                         SDL_SetWindowFullscreen(window, settings.fullscreen);
                         settings.save(settings_file);
+                    } else if (ev.key.scancode == SDL_SCANCODE_F4 && is_ca1) {
+                        session.async().toggle_screen_hotkey();
+                        overlay_tick = 0;
                     } else if (ev.key.scancode == SDL_SCANCODE_F5) {
                         settings.target_fps = (settings.target_fps > 30) ? 30 : 60;
                         session.set_target_fps(settings.target_fps);
@@ -629,7 +659,13 @@ int main(int argc, char** argv) {
             }
 #ifdef __ANDROID__
             coded2k5::android::notify_gameplay(gameplay);
+            coded2k5::android::notify_async_online(is_ca1 && session.async().is_online());
+            coded2k5::android::pump_async_http(session.async());
             session.set_target_fps(coded2k5::android::target_fps());
+#else
+            while (auto req = session.async().poll_http_request()) {
+                async_http.submit(std::move(*req));
+            }
 #endif
             bool physical_used = false;
             const auto pad = read_input(gamepad, gameplay, mouse_captured, mouse_dx, mouse_dy, settings, physical_used);
@@ -644,6 +680,30 @@ int main(int argc, char** argv) {
             }
             session.set_pad(pad);
             if (!session.frame(22.0)) break;
+
+            // Update 480x272 RGBA async overlay (Main Menu ASYNC ONLINE entry, dedicated screen,
+            // Tactical Echo Intel bar, and Desktop top-right [ 60 FPS ] [ ● ONLINE ] pill).
+            if (is_ca1 && (overlay_tick == 0 || session.async().is_screen_open())) {
+#ifdef __ANDROID__
+                const bool show_desktop_pill = false;
+#else
+                const bool show_desktop_pill = session.async().is_online();
+#endif
+                const bool has_pixels = session.async().render_overlay(show_desktop_pill, displayed_fps, overlay_rgba);
+                if (has_pixels) {
+                    if (!overlay_active || overlay_rgba != last_overlay_rgba) {
+                        screen->set_overlay(&overlay_rgba);
+                        last_overlay_rgba = overlay_rgba;
+                        overlay_active = true;
+                    }
+                } else if (overlay_active) {
+                    screen->set_overlay(nullptr);
+                    last_overlay_rgba.clear();
+                    overlay_active = false;
+                }
+            }
+            overlay_tick = (overlay_tick + 1) % 6;
+
             screen->present();
             ++frame;
             if (opt.capture_frame > 0 && frame == opt.capture_frame && !opt.capture_path.empty()) {
@@ -655,12 +715,14 @@ int main(int argc, char** argv) {
                 const std::uint64_t flips = session.kernel().display().flips;
                 const float fps = static_cast<float>(flips - fps_last_flips) /
                                   std::chrono::duration<float>(now - fps_window).count();
+                displayed_fps = static_cast<int>(fps + 0.5f);
 #ifdef __ANDROID__
                 coded2k5::android::report_fps(fps, regionjit::available());
 #else
                 if (settings.show_fps) {
                     std::string title = std::string("coded2k5 ") + coded2k5::version() + " — " +
-                                        std::to_string(static_cast<int>(fps + 0.5f)) + " FPS";
+                                        std::to_string(displayed_fps) + " FPS" +
+                                        (is_ca1 && session.async().is_online() ? " · ONLINE" : "");
                     SDL_SetWindowTitle(window, title.c_str());
                 }
 #endif

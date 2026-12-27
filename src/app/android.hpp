@@ -5,6 +5,8 @@
 
 namespace coded2k5 {
 
+class AsyncRuntime;
+
 struct AndroidInput {
     std::uint32_t buttons = 0;
     std::uint8_t x = 128;
@@ -23,6 +25,8 @@ void notify_gameplay(bool in_gameplay);
 void notify_physical_input();
 void report_fps(float fps, bool jit_active);
 int target_fps();
+void notify_async_online(bool online);
+void pump_async_http(AsyncRuntime& async);
 
 }  // namespace android
 

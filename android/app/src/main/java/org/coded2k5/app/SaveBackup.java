@@ -44,6 +44,13 @@ final class SaveBackup {
                     }
                 }
             }
+            File asyncSidecar = new File(savedata, "CODED_ASYNC.JSON");
+            if (asyncSidecar.isFile()) {
+                zip.putNextEntry(new ZipEntry("PSP/SAVEDATA/CODED_ASYNC.JSON"));
+                Files.copy(asyncSidecar.toPath(), zip);
+                zip.closeEntry();
+                written++;
+            }
         }
         if (written == 0) {
             throw new IOException(isContagion ? "No Contagion saves found to export" : "No Coded Arms saves found to export");
@@ -65,6 +72,14 @@ final class SaveBackup {
                 if (parts.length < 2) continue;
                 String folder = parts[parts.length - 2];
                 String file = parts[parts.length - 1];
+                if ("SAVEDATA".equalsIgnoreCase(folder) && "CODED_ASYNC.JSON".equalsIgnoreCase(file)) {
+                    File targetFile = new File(savedata, "CODED_ASYNC.JSON");
+                    if (targetFile.getCanonicalPath().startsWith(baseCanon)) {
+                        Files.write(targetFile.toPath(), readLimited(zip));
+                        imported++;
+                    }
+                    continue;
+                }
                 if (!matchesGame(folder, isContagion) || file.isEmpty() || file.contains("..")) continue;
                 File targetDir = new File(savedata, folder);
                 File targetFile = new File(targetDir, file);

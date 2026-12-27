@@ -35,7 +35,14 @@ struct Addresses {
     std::uint32_t g_obj_mgr = 0;
     std::uint32_t g_ammo_reserve = 0;
     std::uint32_t g_ammo_param_table = 0;
+    std::uint32_t g_game_options = 0;
     std::uint32_t g_game_data = 0;
+    std::uint32_t g_game_flow = 0;
+    std::uint32_t g_title_mode_select = 0;
+    std::uint32_t g_title_game_select = 0;
+    std::uint32_t g_weapon_mgrs = 0;
+    std::uint32_t debug_printf = 0;
+    std::uint32_t rlv_set_rand_seed = 0;
 };
 
 struct PlayerTelemetry {
@@ -57,6 +64,7 @@ bool player_in_control(const psprecomp::GuestMemory& memory, const Addresses& ad
 bool apply_smooth_aim(psprecomp::GuestMemory& memory, const Addresses& addr, float dyaw, float dpitch, bool host_invert_y);
 void apply_frame_rate(psprecomp::GuestMemory& memory, const Addresses& addr, int target_fps, float actual_fps = 60.0f);
 bool patch_disable_multiplayer(psprecomp::GuestMemory& memory, const Addresses& addr);
+bool patch_game_select_cursor(psprecomp::GuestMemory& memory, const Addresses& addr);
 
 // Debug & headless autoplay helpers (all byte-verified for EU ULES-00124 and US ULUS-10019).
 void set_dev_flags(psprecomp::GuestMemory& memory, const Addresses& addr,

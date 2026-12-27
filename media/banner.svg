@@ -20,7 +20,15 @@
   <rect width="1200" height="320" rx="16" fill="url(#matrix)"/>
   <rect width="1200" height="320" rx="16" fill="url(#glow)"/>
   <!-- Angled terminal frame -->
-  <path d="M24 24 L1176 24 L1176 248 L1128 296 L24 296 Z" fill="#06120d" fill-opacity="0.72" stroke="#1ee38b" stroke-width="2.5"/>
+  <path d="M24 24 L1176 24 L1176 248 L1128 296 L24 296 Z" fill="#06120d" fill-opacity="0.76" stroke="#1ee38b" stroke-width="2.5"/>
+  <!-- Top-right highlight pills -->
+  <g transform="translate(760, 44)">
+    <rect x="0" y="0" width="166" height="30" rx="6" fill="#0b2a1d" stroke="#42ffaa" stroke-width="1.5"/>
+    <text x="83" y="20" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="13" font-weight="700" letter-spacing="1.5" fill="#7affc2">2-IN-1 RUNTIME</text>
+    <rect x="178" y="0" width="214" height="30" rx="6" fill="#072b1b" stroke="#00ff88" stroke-width="1.5"/>
+    <circle cx="196" cy="15" r="5" fill="#00ff88"/>
+    <text x="292" y="20" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="13" font-weight="700" letter-spacing="1.2" fill="#b8ffd8">ASYNC ONLINE ECHOES</text>
+  </g>
   <!-- Left cyber skull emblem -->
   <g transform="translate(86, 56) scale(0.82)">
     <circle cx="128" cy="128" r="96" fill="#0a1f16" stroke="#19a868" stroke-width="3"/>
@@ -35,9 +43,9 @@
     <path d="M96 174 L160 174 M110 174 L110 206 M128 174 L128 206 M146 174 L146 206" fill="none" stroke="#42ffaa" stroke-width="3.5"/>
   </g>
   <!-- Title -->
-  <text x="340" y="158" font-family="'Segoe UI', 'Orbitron', system-ui, sans-serif" font-size="88" font-weight="800" letter-spacing="10" fill="#ecfff6">CODED2K5</text>
-  <text x="344" y="206" font-family="Consolas, 'Courier New', monospace" font-size="24" letter-spacing="4" fill="#42ffaa">CODED ARMS  //  CROSS-PLATFORM PSP RUNTIME</text>
-  <!-- Terminal cursor -->
-  <rect x="344" y="232" width="14" height="22" fill="#42ffaa"/>
-  <text x="370" y="250" font-family="Consolas, 'Courier New', monospace" font-size="18" fill="#8de8bd">WINDOWS  •  WEB  •  ANDROID  •  60 FPS  •  SMOOTH AIM</text>
+  <text x="340" y="152" font-family="'Segoe UI', 'Orbitron', system-ui, sans-serif" font-size="86" font-weight="800" letter-spacing="10" fill="#ecfff6">CODED2K5</text>
+  <text x="344" y="198" font-family="Consolas, 'Courier New', monospace" font-size="22" letter-spacing="3" fill="#42ffaa">CODED ARMS  +  CONTAGION  //  PSP RUNTIME</text>
+  <!-- Terminal cursor & feature line -->
+  <rect x="344" y="226" width="12" height="22" fill="#42ffaa"/>
+  <text x="368" y="243" font-family="Consolas, 'Courier New', monospace" font-size="16" fill="#8de8bd">WINDOWS • WEB • ANDROID • 60 FPS • SMOOTH AIM • ASYNC ONLINE • E2EE SYNC</text>
 </svg>

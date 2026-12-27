@@ -61,10 +61,13 @@
     "PIC1.PNG",
     "SND0.AT3",
     "DATA.BIN",
-    "CODED.ARM"
+    "CODED.ARM",
+    "PROFILE.SAV",
+    "bundled-isos.json"
   ],
   "game_name_patterns": [
     "^Coded Arms.*\\.(iso|cso|chd|zip|7z)$",
+    "^DO-NOT-REDISTRIBUTE-",
     "\\.(pmf|at3)$"
   ],
   "game_magics": [

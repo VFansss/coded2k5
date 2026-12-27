@@ -5,7 +5,7 @@
       <stop offset="50%" stop-color="#091f16"/>
       <stop offset="100%" stop-color="#040b08"/>
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="48%" r="52%">
+    <radialGradient id="glow" cx="50%" cy="46%" r="54%">
       <stop offset="0%" stop-color="#1ee38b" stop-opacity="0.28"/>
       <stop offset="100%" stop-color="#040b08" stop-opacity="0"/>
     </radialGradient>
@@ -19,9 +19,19 @@
   <rect width="1280" height="640" fill="url(#bg)"/>
   <rect width="1280" height="640" fill="url(#matrix)"/>
   <rect width="1280" height="640" fill="url(#glow)"/>
-  <path d="M48 48 L1232 48 L1232 512 L1152 592 L48 592 Z" fill="#06120d" fill-opacity="0.78" stroke="#1ee38b" stroke-width="3"/>
+  <path d="M48 48 L1232 48 L1232 512 L1152 592 L48 592 Z" fill="#06120d" fill-opacity="0.80" stroke="#1ee38b" stroke-width="3"/>
+  <!-- Top corner badges -->
+  <g transform="translate(82, 78)">
+    <rect x="0" y="0" width="268" height="36" rx="7" fill="#0b2a1d" stroke="#42ffaa" stroke-width="1.8"/>
+    <text x="134" y="23" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="15" font-weight="700" letter-spacing="1.6" fill="#7affc2">2-IN-1: CA1 + CONTAGION</text>
+  </g>
+  <g transform="translate(916, 78)">
+    <rect x="0" y="0" width="282" height="36" rx="7" fill="#072b1b" stroke="#00ff88" stroke-width="1.8"/>
+    <circle cx="22" cy="18" r="6" fill="#00ff88"/>
+    <text x="152" y="23" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="15" font-weight="700" letter-spacing="1.4" fill="#b8ffd8">MONTHLY ASYNC ONLINE</text>
+  </g>
   <!-- Centered skull emblem above title -->
-  <g transform="translate(532, 84) scale(0.84)">
+  <g transform="translate(534, 72) scale(0.82)">
     <circle cx="128" cy="128" r="98" fill="#0a1f16" stroke="#19a868" stroke-width="3"/>
     <path d="M128 48 C84 48 64 78 64 114 C64 138 76 152 84 162 L88 192 C88 202 98 208 110 208 L146 208 C158 208 168 202 168 192 L172 162 C180 152 192 138 192 114 C192 78 172 48 128 48 Z"
           fill="#0d2b1e" stroke="#42ffaa" stroke-width="5"/>
@@ -33,7 +43,11 @@
     <path d="M128 134 L120 156 L136 156 Z" fill="#040a07" stroke="#42ffaa" stroke-width="3"/>
     <path d="M96 174 L160 174 M98 192 L158 192 M110 174 L110 206 M128 174 L128 206 M146 174 L146 206" fill="none" stroke="#42ffaa" stroke-width="3.5"/>
   </g>
-  <text x="640" y="388" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="108" font-weight="800" letter-spacing="14" fill="#ecfff6">CODED2K5</text>
-  <text x="640" y="452" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="30" letter-spacing="4" fill="#42ffaa">CODED ARMS — NATIVE CROSS-PLATFORM RUNTIME</text>
-  <text x="640" y="520" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="22" fill="#8de8bd">WINDOWS  •  WEB  •  ANDROID  •  REGION JIT  •  SMOOTH AIM</text>
+  <text x="640" y="372" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="106" font-weight="800" letter-spacing="14" fill="#ecfff6">CODED2K5</text>
+  <text x="640" y="432" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="28" letter-spacing="4" fill="#42ffaa">CODED ARMS  +  CONTAGION  //  NATIVE PSP RUNTIME</text>
+  <!-- Feature pill bar -->
+  <g transform="translate(130, 476)">
+    <rect x="0" y="0" width="1020" height="54" rx="8" fill="#092117" stroke="#1e573e" stroke-width="1.8"/>
+    <text x="510" y="34" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="20" font-weight="700" fill="#8de8bd">WINDOWS  •  WEB  •  ANDROID  •  60 FPS  •  SMOOTH AIM  •  E2EE SAVE SYNC</text>
+  </g>
 </svg>

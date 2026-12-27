@@ -106,6 +106,7 @@ Session::Session(const Config& config)
     } else {
         addresses_ = detect_edition(rt.memory());
         patch_disable_multiplayer(rt.memory(), addresses_);
+        patch_game_select_cursor(rt.memory(), addresses_);
     }
 
     std::uint32_t start = ~0u;
@@ -143,6 +144,8 @@ Session::Session(const Config& config)
 #endif
     if (title_ == GameTitle::Contagion) contagion::install(rt);
     else install_coded_arms(rt, config.system_language);
+    async_ = std::make_unique<AsyncRuntime>(title_, config.memstick, addresses_);
+    async_->install_hooks(rt);
     if (regionjit::available())
         regionjit::start(rt, {.code_start = start, .code_end = end, .background = config.jit_in_background});
     kernel_->boot(elf.runtime_entry(base), module->gp, kGuestPath);
@@ -179,7 +182,11 @@ void Session::set_pad(const Pad& pad) {
             apply_smooth_aim(runtime_->memory(), addresses_, pad.aim_dx, pad.aim_dy, pad.invert_y);
         }
     }
-    kernel_->set_pad(buttons, pad.x, pad.y);
+    std::uint8_t analog_y = pad.y;
+    if (async_) {
+        buttons = async_->filter_pad(buttons, analog_y, runtime_->memory());
+    }
+    kernel_->set_pad(buttons, pad.x, analog_y);
 }
 
 bool Session::frame(double budget_ms) {
@@ -223,6 +230,9 @@ bool Session::frame(double budget_ms) {
     constexpr int kMoviePause = 30;
     const bool got_pic = (title_ == GameTitle::Contagion) ? contagion::take_movie_picture() : take_movie_picture();
     movie_left_ = got_pic ? kMoviePause : std::max(0, movie_left_ - 1);
+    if (async_) {
+        async_->tick(runtime_->memory(), in_gameplay(), in_movie());
+    }
     if (translating_) regionjit::compile_pending();
     return alive;
 }

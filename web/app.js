@@ -270,6 +270,47 @@ async function selectIso(file, saveToOpfs, forcedSlot = null) {
   }
 }
 
+class HttpRangeFile {
+  constructor(url, name, size) {
+    this.url = url;
+    this.name = name;
+    this.size = size;
+  }
+  slice(start, end) {
+    const s = Math.max(0, Math.floor(start || 0));
+    const e = Math.min(this.size, Math.floor(end == null ? this.size : end));
+    const url = this.url;
+    return {
+      async arrayBuffer() {
+        if (e <= s) return new ArrayBuffer(0);
+        const res = await fetch(url, { headers: { Range: `bytes=${s}-${e - 1}` } });
+        if (!res.ok) throw new Error(`HTTP ${res.status} reading bundled ISO`);
+        return res.arrayBuffer();
+      },
+    };
+  }
+}
+
+async function tryLoadBundledIsos() {
+  try {
+    const res = await fetch("bundled-isos.json", { cache: "no-store" });
+    if (!res.ok) return false;
+    const manifest = await res.json();
+    let any = false;
+    for (const key of ["ca1", "ca2"]) {
+      const item = manifest?.[key];
+      if (!item?.url || !item.size || gameSlots[key].file) continue;
+      const rf = new HttpRangeFile(item.url, item.name || `${key}.iso`, Number(item.size));
+      await selectIso(rf, false, key);
+      any = true;
+    }
+    if (any) log("Private bundled ISOs detected (Coded Arms & Contagion)");
+    return any;
+  } catch {
+    return false;
+  }
+}
+
 async function tryLoadCachedIso() {
   if (!navigator.storage?.getDirectory) return false;
   let anyFound = false;
@@ -311,6 +352,7 @@ async function startGame() {
     Module.FS.mount(Module.FS.filesystems.IDBFS, {}, msRoot);
     await new Promise((res) => Module.FS.syncfs(true, () => res()));
     if (settings.debugMode) log("Debug mode active: using isolated save root " + msRoot);
+    refreshInlineMemoryCard(msRoot);
 
     // Write BOOT.BIN and disc manifest
     Module.FS.mkdirTree("/disc/PSP_GAME/SYSDIR");
@@ -493,7 +535,7 @@ function initTouchControls() {
     btn.addEventListener("pointercancel", up);
   }
 
-  // Right-half smooth aim touch-drag zone
+  // Full-screen smooth aim touch-drag zone (anywhere outside the left stick and buttons)
   const aimZone = $("touch-aim");
   aimZone?.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -551,6 +593,40 @@ function initTouchControls() {
   }
 }
 
+function refreshInlineMemoryCard(msRoot) {
+  const card = $("mc-inline-status");
+  if (!card || !window.Module?.FS) return;
+  const saveDir = `${msRoot}/PSP/SAVEDATA`;
+  const rows = [];
+  try {
+    for (const name of Module.FS.readdir(saveDir)) {
+      if (name === "." || name === "..") continue;
+      if (!/^(ULES00124|ULUS10019|ULES00718|ULUS10249)/.test(name)) continue;
+      const dir = `${saveDir}/${name}`;
+      let sfoBytes = null;
+      let dataBytes = null;
+      try { sfoBytes = Module.FS.readFile(`${dir}/PARAM.SFO`); } catch {}
+      try { dataBytes = Module.FS.readFile(`${dir}/CODED.ARM`); } catch {}
+      if (!dataBytes) { try { dataBytes = Module.FS.readFile(`${dir}/PROFILE.SAV`); } catch {} }
+      if (!sfoBytes && !dataBytes) continue;
+      const sum = window.CodedArmsSaves?.summarizeCodedArmsSave(sfoBytes, dataBytes);
+      if (sum) {
+        rows.push(`<div class="mc-slot"><b>${sum.playerName}</b> · <span>${name}</span><div>${sum.location}${sum.jackInTime ? ` · ${sum.jackInTime}` : ""}</div></div>`);
+      }
+    }
+  } catch {}
+  let asyncHtml = "";
+  try {
+    const raw = Module.FS.readFile(`${saveDir}/CODED_ASYNC.JSON`, { encoding: "utf8" });
+    const a = JSON.parse(raw);
+    const mode = a.onlineEnabled ? "● ONLINE" : "OFFLINE";
+    asyncHtml = `<div class="mc-slot"><b>Async Network: ${mode}${a.monthId ? ` · ${a.monthId}` : ""}</b><div>Echoes seen: ${a.echoesSeen || 0} · Avenged: ${a.echoesAvenged || 0} · Shared: ${a.echoesShared || 0}</div></div>`;
+  } catch {}
+  card.innerHTML = `<div class="mc-card-head"><b>Browser Memory Card</b></div>` +
+    (rows.length ? rows.join("") : `<div class="mc-none">No Coded Arms save slots found yet.</div>`) +
+    asyncHtml;
+}
+
 // ---- Emscripten Module callbacks ----
 let fpsFrames = 0;
 let fpsLast = performance.now();
@@ -560,17 +636,21 @@ window.Module = {
     runtimeReady = true;
     $("version-badge").textContent = ver;
     log(`coded2k5 ${ver} WebAssembly ready`);
-    tryLoadCachedIso().then(() => {
-      updateGameSwitcherUi();
-    });
+    tryLoadCachedIso()
+      .then(() => tryLoadBundledIsos())
+      .then(() => {
+        updateGameSwitcherUi();
+      });
   },
-  onVblank(_cpuMs, _gpuMs, _flips, _rate, gameplayFlag) {
+  onVblank(_cpuMs, _gpuMs, _flips, _rate, gameplayFlag, asyncOnlineFlag) {
     const nowGameplay = gameplayFlag !== 0;
     if (nowGameplay !== inGameplay) {
       inGameplay = nowGameplay;
       const t = $("touch");
       if (t) t.dataset.mode = inGameplay ? "gameplay" : "menu";
     }
+    const pill = $("online-pill");
+    if (pill) pill.hidden = !asyncOnlineFlag;
     fpsFrames++;
     const now = performance.now();
     if (now - fpsLast >= 1000) {
@@ -578,6 +658,46 @@ window.Module = {
       $("fps").textContent = settings.counter ? `${hz} Hz` : "";
       fpsFrames = 0;
       fpsLast = now;
+    }
+  },
+  async onAsyncHttp(reqId, method, path, body) {
+    const base = (document.documentElement.dataset.asyncUrl || "").replace(/\/+$/, "");
+    const deliver = (status, text) => {
+      if (!Module._coded_async_response || !Module._malloc || !Module.stringToUTF8) return;
+      const str = String(text || "");
+      const len = Module.lengthBytesUTF8(str) + 1;
+      const ptr = Module._malloc(len);
+      if (!ptr) return;
+      try {
+        Module.stringToUTF8(str, ptr, len);
+        Module._coded_async_response(reqId, status, ptr);
+      } finally {
+        Module._free(ptr);
+      }
+    };
+    if (!base) {
+      deliver(0, "");
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const init = {
+        method: method || "GET",
+        headers: { Accept: "application/json" },
+        signal: ctrl.signal,
+      };
+      if (init.method === "POST") {
+        init.headers["Content-Type"] = "application/json";
+        init.body = body || "";
+      }
+      const res = await fetch(base + path, init);
+      const txt = await res.text();
+      deliver(res.status, txt);
+    } catch {
+      deliver(0, "");
+    } finally {
+      clearTimeout(timer);
     }
   },
   onSound(pcm16) {
@@ -728,17 +848,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Memory Card E2EE Sync configuration (using hell2k's memory_card.js with coded2k5 relay & labels)
-  const relayUrl = document.documentElement.dataset.relayUrl;
-  if (window.MemoryCardSync && relayUrl) {
-    window.MemoryCardSync.configure?.({
-      gameId: "coded2k5",
-      relayUrl,
-      labelPrefix: "coded2k5-mc-",
-      saveRoot: (settings.debugMode ? "/coded2k5/ms0_debug" : "/coded2k5/ms0") + "/PSP/SAVEDATA",
-      onSaveReceived: () => location.reload(),
-    });
-  }
+  // Memory Card E2EE Sync is configured via window.Hell2kMemoryCardConfig in saves.js
   $("memory-card-btn")?.addEventListener("click", () => { $("mc-modal").hidden = false; });
   $("mc-close")?.addEventListener("click", () => { $("mc-modal").hidden = true; });
 
@@ -757,6 +867,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("keydown", (e) => {
     if (!running) return;
+    if (e.code === "F4") {
+      e.preventDefault();
+      Module._coded_toggle_async_screen?.();
+      return;
+    }
     if (e.code === "F5") {
       e.preventDefault();
       setRate(settings.rate > 30 ? 30 : 60);

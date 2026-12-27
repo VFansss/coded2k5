@@ -1,0 +1,64 @@
+diff --git a/src/host/ge_gl.cpp b/src/host/ge_gl.cpp
+index d2ca3e0..76dad83 100644
+--- a/src/host/ge_gl.cpp
++++ b/src/host/ge_gl.cpp
+@@ -223,9 +223,13 @@ void main() {
+ const char *kPresentFragmentShader = HELL2K_GLSL_VERSION R"(
+ precision mediump float;
+ uniform sampler2D u_tex;
++uniform int u_use_alpha;
+ in vec2 v_uv;
+ out vec4 o_color;
+-void main() { o_color = vec4(texture(u_tex, v_uv).rgb, 1.0); }
++void main() {
++    vec4 c = texture(u_tex, v_uv);
++    o_color = vec4(c.rgb, u_use_alpha != 0 ? c.a : 1.0);
++}
+ )";
+ 
+ GLuint compile(GLenum type, const char *source) {
+@@ -496,6 +500,7 @@ bool GeGl::init() {
+     u_present_tex_ = glGetUniformLocation(present_program_, "u_tex");
+     u_present_rect_ = glGetUniformLocation(present_program_, "u_rect");
+     u_present_origin_ = glGetUniformLocation(present_program_, "u_origin");
++    u_present_use_alpha_ = glGetUniformLocation(present_program_, "u_use_alpha");
+     reinterpret_program_ = link(kReinterpretVertexShader, kReinterpretFragmentShader);
+     u_ri_src_ = glGetUniformLocation(reinterpret_program_, "u_src");
+     u_ri_mode_ = glGetUniformLocation(reinterpret_program_, "u_mode");
+@@ -1628,6 +1633,7 @@ void GeGl::present(std::uint32_t fb_address, std::uint32_t stride, std::uint32_t
+     glUniform1i(u_present_tex_, 0);
+     glUniform2f(u_present_rect_, rect_w, rect_h);
+     glUniform2f(u_present_origin_, origin_x, origin_y);
++    glUniform1i(u_present_use_alpha_, 0);
+     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+     if (banner_texture_ != 0u && banner_w_ > 0 && banner_h_ > 0) {
+         const int bh = std::max(1, (vp_h * banner_h_) / static_cast<int>(height));
+@@ -1635,12 +1641,15 @@ void GeGl::present(std::uint32_t fb_address, std::uint32_t stride, std::uint32_t
+         glEnable(GL_BLEND);
+         glBlendEquation(GL_FUNC_ADD);
+         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
++        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+         glBindTexture(GL_TEXTURE_2D, banner_texture_);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+         glUniform2f(u_present_rect_, 1.0f, 1.0f);
+         glUniform2f(u_present_origin_, 0.0f, 0.0f);
++        glUniform1i(u_present_use_alpha_, 1);
+         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+         glDisable(GL_BLEND);
+     }
+     glBindVertexArray(0);
+diff --git a/src/host/ge_gl.hpp b/src/host/ge_gl.hpp
+index b1fa1bf..3610332 100644
+--- a/src/host/ge_gl.hpp
++++ b/src/host/ge_gl.hpp
+@@ -286,7 +286,7 @@ private:
+     GLint u_tex_alpha_{}, u_tex_double_{}, u_env_{}, u_alpha_test_{}, u_alpha_func_{}, u_alpha_ref_{}, u_alpha_mask_{};
+     GLint u_src_scale_{}, u_clear_{}, u_tex_window_{}, u_tex_clamp_{};
+     GLint u_fog_{}, u_fog_enable_{}, u_fog_color_{};
+-    GLint u_present_tex_{}, u_present_rect_{}, u_present_origin_{};
++    GLint u_present_tex_{}, u_present_rect_{}, u_present_origin_{}, u_present_use_alpha_{};
+     GLuint reinterpret_program_{};
+     GLint u_ri_src_{}, u_ri_mode_{}, u_ri_format_{}, u_ri_delta_{}, u_ri_row_bytes_{}, u_ri_src_size_{};
+     std::uint64_t draw_sequence_{};
