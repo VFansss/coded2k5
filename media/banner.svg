@@ -44,7 +44,7 @@
   </g>
   <!-- Title -->
   <text x="340" y="152" font-family="'Segoe UI', 'Orbitron', system-ui, sans-serif" font-size="86" font-weight="800" letter-spacing="10" fill="#ecfff6">CODED2K5</text>
-  <text x="344" y="198" font-family="Consolas, 'Courier New', monospace" font-size="22" letter-spacing="2.5" fill="#42ffaa">CODED ARMS  +  CONTAGION (BONUS)  //  PSP RUNTIME</text>
+  <text x="344" y="198" font-family="Consolas, 'Courier New', monospace" font-size="22" letter-spacing="3" fill="#42ffaa">CODED ARMS  +  CONTAGION  //  PSP RUNTIME</text>
   <!-- Terminal cursor & feature line -->
   <rect x="344" y="226" width="12" height="22" fill="#42ffaa"/>
   <text x="368" y="243" font-family="Consolas, 'Courier New', monospace" font-size="16" fill="#8de8bd">WINDOWS • WEB • ANDROID • 60 FPS • SMOOTH AIM • ASYNC ONLINE • E2EE SYNC</text>

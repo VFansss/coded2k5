@@ -44,7 +44,7 @@
     <path d="M96 174 L160 174 M98 192 L158 192 M110 174 L110 206 M128 174 L128 206 M146 174 L146 206" fill="none" stroke="#42ffaa" stroke-width="3.5"/>
   </g>
   <text x="640" y="372" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="106" font-weight="800" letter-spacing="14" fill="#ecfff6">CODED2K5</text>
-  <text x="640" y="432" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="27" letter-spacing="3" fill="#42ffaa">CODED ARMS + CONTAGION (BONUS)  //  NATIVE PSP RUNTIME</text>
+  <text x="640" y="432" text-anchor="middle" font-family="Consolas, 'Courier New', monospace" font-size="28" letter-spacing="4" fill="#42ffaa">CODED ARMS  +  CONTAGION  //  NATIVE PSP RUNTIME</text>
   <!-- Feature pill bar -->
   <g transform="translate(130, 476)">
     <rect x="0" y="0" width="1020" height="54" rx="8" fill="#092117" stroke="#1e573e" stroke-width="1.8"/>
