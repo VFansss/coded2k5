@@ -1,0 +1,57 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Coded Arms: Contagion",
+  "system": "PSP",
+  "type": "recomp",
+  "project": "coded2k5",
+  "status": "playable",
+  "original": [
+    {
+      "region": "Europe",
+      "serial": "ULES-00718",
+      "sha1": "08bbeec07d16d7c284be5d6dde30dc0dd485d7aa",
+      "crc32": "37a93e82"
+    },
+    {
+      "region": "USA",
+      "serial": "ULUS-10249"
+    }
+  ],
+  "targets": [
+    "Browser",
+    "Windows",
+    "Android",
+    "macOS",
+    "Linux"
+  ],
+  "toolchain": [
+    "PSPRecomp",
+    "Region JIT"
+  ],
+  "approach": "2-in-1 portable C++20 PSP runtime (hell2k host) with WebGL2/OpenGL/GLES3 GE renderer, WASM/ARM64 Region JIT, and unified FPS touch controls.",
+  "maintainers": [
+    {
+      "name": "VFansss",
+      "link": "https://github.com/VFansss"
+    }
+  ],
+  "links": [
+    {
+      "label": "Play Online",
+      "url": "https://vfansss.github.io/coded2k5/"
+    },
+    {
+      "label": "Compatibility",
+      "url": "https://github.com/VFansss/coded2k5/blob/master/docs/COMPATIBILITY.md"
+    },
+    {
+      "label": "Releases",
+      "url": "https://github.com/VFansss/coded2k5/releases"
+    }
+  ],
+  "help": [
+    "macOS and Linux testers",
+    "Full campaign playtesting"
+  ],
+  "notes": "Included as a lightly tested bonus title inside coded2k5 alongside Coded Arms, sharing the unified launcher, Region JIT, FPS touch controls, and E2EE Memory Card save sync. Public builds contain 0 bytes of game data and require a user-supplied copy of the game."
+}

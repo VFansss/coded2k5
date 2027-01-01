@@ -1,0 +1,57 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Coded Arms",
+  "system": "PSP",
+  "type": "recomp",
+  "project": "coded2k5",
+  "status": "released",
+  "original": [
+    {
+      "region": "Europe",
+      "revision": "1.00",
+      "serial": "ULES-00124",
+      "sha1": "fabc93b30962f9e4df25c9ecbc7f7098ebe31c4f",
+      "crc32": "988830e1"
+    },
+    {
+      "region": "USA",
+      "serial": "ULUS-10019"
+    }
+  ],
+  "targets": [
+    "Browser",
+    "Windows",
+    "Android",
+    "macOS",
+    "Linux"
+  ],
+  "toolchain": [
+    "PSPRecomp",
+    "Region JIT"
+  ],
+  "approach": "Portable C++20 PSP runtime (hell2k host) with WebGL2/OpenGL/GLES3 GE renderer, WASM/ARM64 Region JIT, 60 FPS pacing, and direct 1:1 Smooth Aim.",
+  "maintainers": [
+    {
+      "name": "VFansss",
+      "link": "https://github.com/VFansss"
+    }
+  ],
+  "links": [
+    {
+      "label": "Play Online",
+      "url": "https://vfansss.github.io/coded2k5/"
+    },
+    {
+      "label": "Compatibility",
+      "url": "https://github.com/VFansss/coded2k5/blob/master/docs/COMPATIBILITY.md"
+    },
+    {
+      "label": "Releases",
+      "url": "https://github.com/VFansss/coded2k5/releases"
+    }
+  ],
+  "help": [
+    "macOS and Linux testers"
+  ],
+  "notes": "Features 60 FPS gameplay pacing, direct 1:1 Smooth Aim (mouse, gamepad, touch), optional Monthly Asynchronous Multiplayer with shared seeds and player echoes, unified FPS touch controls, E2EE Memory Card save sync, and a soundtrack player. Public builds contain 0 bytes of game data."
+}
